@@ -20,16 +20,16 @@ Panel 1 does this for each of the 8 frontier splits, with the mix shown below ea
 
 **Formal.** For a split $x$, the outcome on future $m$ is
 
-$$
+```math
 W^{(m)}(x) = \sum_{i=1}^{n} x_i V^{(m)}_i,
 \qquad W(x) = \mathbf V^{\top}x \in \mathbb R^{M}.
-$$
+```
 
 Sort them into **order statistics** $W_{(1)} \le W_{(2)} \le \dots \le W_{(M)}$. The dashboard's empirical $q$-quantile is the order statistic at the rounded position:
 
-$$
-\hat Q(q) = W_{(j)},\qquad j = \operatorname{round}\big(q\,(M-1)\big) + 1,
-$$
+```math
+\hat Q(q) = W_{(j)},\qquad j = \mathrm{round}\big(q\,(M-1)\big) + 1,
+```
 
 so with $M = 2.000$, $\hat Q(0{,}05) = W_{(101)}$, $\hat Q(0{,}5) = W_{(1001)}$ and $\hat Q(0{,}95) = W_{(1901)}$.
 
@@ -47,15 +47,15 @@ so with $M = 2.000$, $\hat Q(0{,}05) = W_{(101)}$, $\hat Q(0{,}5) = W_{(1001)}$ 
 
 ![The default split's 2.000 outcomes, with the reported numbers marked](img/step07-02.png)
 
-**Formal.** With $K = \operatorname{round}(0{,}05\,M) = 100$ and $A$ the amount invested:
+**Formal.** With $K = \mathrm{round}(0{,}05\thinspace M) = 100$ and $A$ the amount invested:
 
-$$
+```math
 \widehat{\mathbb E}[W] = \frac1M\sum_{m=1}^M W^{(m)},
 \qquad
 \widehat{\mathrm{ES}}_{5\%} = \frac1K\sum_{j=1}^{K} W_{(j)},
 \qquad
 \widehat P(\text{loss}) = \frac1M\sum_{m=1}^M \mathbf 1\{W^{(m)} < A\}.
-$$
+```
 
 ---
 
@@ -71,11 +71,11 @@ The dashboard's **"top in X%"** label on each product works the same way, across
 
 **Formal.** With $B^{(m)}$ the benchmark's value on future $m$,
 
-$$
+```math
 \widehat P(\text{beat CDI}) = \frac1M\sum_{m=1}^{M}\mathbf 1\big\{W^{(m)}(x) > B^{(m)}\big\},
 \qquad
 \widehat P(i \text{ on top}) = \frac1M\sum_{m=1}^{M}\mathbf 1\Big\{V^{(m)}_i = \max_k V^{(m)}_k\Big\}.
-$$
+```
 
 ---
 
@@ -85,17 +85,17 @@ $$
 
 **Why it lands at the cautious end here.** If the cloud of outcomes is roughly bell-shaped, the 5% outcome is about 1,645 standard deviations below the mean:
 
-$$
+```math
 \hat Q(0{,}05) \approx \mu - 1{,}645\,\sigma .
-$$
+```
 
 So moving right along the frontier improves the bad case only if each extra real of standard deviation buys *more* than R$1,645 of expected outcome. Here the frontier is a straight line with slope about R$1,33 per real of risk (Step 6's table: R$2.153 more on average for R$1.613 more risk). That's below 1,645, so every step right worsens the bad case, and the best is the far left. With a steeper frontier, the default would move right, to where the frontier's slope falls to 1,645.
 
 **Formal.** The default is
 
-$$
+```math
 k^{\star} = \arg\max_{k\,\in\,\text{frontier}}\ \hat Q_k(0{,}05).
-$$
+```
 
 Under normality, maximising $\mu - z\sigma$ along a concave frontier $\mu^\star(\sigma)$ gives the tangency condition $d\mu^\star/d\sigma = z$, with $z = 1{,}645$ for 5%. The dashboard uses the empirical quantile rather than this approximation, so it stays right when the cloud is skewed. It searches only the frontier, which is enough when the clouds are close to bell-shaped.
 
@@ -117,15 +117,15 @@ These are tiny next to the differences between frontier points, so 2.000 futures
 
 **Formal.** For the mean, the standard error is
 
-$$
-\operatorname{se}\big(\widehat{\mathbb E}[W]\big) = \frac{\sigma_W}{\sqrt M} \approx \frac{191}{\sqrt{2.000}} \approx \text{R\$}4{,}3,
-$$
+```math
+\mathrm{se}\big(\widehat{\mathbb E}[W]\big) = \frac{\sigma_W}{\sqrt M} \approx \frac{191}{\sqrt{2.000}} \approx \text{R\$}4{,}3,
+```
 
 matching the reruns. For a quantile, the classical approximation is
 
-$$
-\operatorname{se}\big(\hat Q(q)\big) \approx \frac{\sqrt{q(1-q)}}{f\big(Q(q)\big)\,\sqrt M},
-$$
+```math
+\mathrm{se}\big(\hat Q(q)\big) \approx \frac{\sqrt{q(1-q)}}{f\big(Q(q)\big)\,\sqrt M},
+```
 
 where $f$ is the density of outcomes at that quantile. Tails are thinner than the middle (small $f$), so a 5% quantile is noisier than the median for the same $M$. Both shrink like $1/\sqrt M$.
 

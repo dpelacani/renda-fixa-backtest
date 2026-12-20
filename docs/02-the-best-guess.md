@@ -36,35 +36,35 @@ Let month $t = 1,\dots,L$ (January 2027 is $t = 1$), with year index $y = \lfloo
 
 **Selic** interpolates linearly from the previous anchor to the current year's anchor:
 
-$$
+```math
 \text{Selic}_t = S_{y} + \big(S_{y+1} - S_{y}\big)\,\frac{k+1}{12}.
-$$
+```
 
 **Annual CDI and IPCA** on the path, with the slider shifts $s_c$ and $s_\pi$ (in points):
 
-$$
+```math
 C^{\text{ann}}_t = \text{Selic}_t - 0{,}10 + s_c,
 \qquad
 \Pi^{\text{ann}}_t = I_{y+1} + s_\pi .
-$$
+```
 
 **Monthly rates.** The rest of the method compounds month by month, so each annual rate becomes the monthly rate that compounds to it over 12 months:
 
-$$
+```math
 \bar c_t = \Big(1 + \tfrac{C^{\text{ann}}_t}{100}\Big)^{1/12} - 1,
 \qquad
 \bar\pi_t = \Big(1 + \tfrac{\Pi^{\text{ann}}_t}{100}\Big)^{1/12} - 1 .
-$$
+```
 
 These $\bar c_t$ and $\bar\pi_t$ are the Focus path that Steps 3 and 4 use: each simulated future is $c_t = \bar c_t + d_{c,t}$ and $\pi_t = \bar\pi_t + d_{\pi,t}$, with the deviations $d_t$ supplied by Step 3's echo and surprises.
 
 **The path's 3-year averages.** Compounding the monthly rates and annualising,
 
-$$
+```math
 \bar C = \Big(\prod_{t=1}^{L}(1+\bar c_t)\Big)^{12/L} - 1 \approx 11{,}9\%,
 \qquad
 \bar\Pi = \Big(\prod_{t=1}^{L}(1+\bar\pi_t)\Big)^{12/L} - 1 \approx 4{,}4\% .
-$$
+```
 
 These are the "CDI averages … and IPCA …" figures the dashboard shows for the forecast, and the centre of Step 4's cloud of 2.000 futures.
 

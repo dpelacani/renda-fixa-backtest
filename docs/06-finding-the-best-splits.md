@@ -22,19 +22,19 @@ Panel 1 draws every split of three pairs in the plane of risk (across) against e
 
 **Formal.** Let $\mu \in \mathbb R^n$ and $\Sigma \in \mathbb R^{n\times n}$ be the means and covariance of the outcomes from Step 5. A split $x \in \Delta_n$ has
 
-$$
+```math
 \mathbb E[W(x)] = \mu^{\top}x = \sum_i x_i\,\mu_i,
 \qquad
-\operatorname{Var}[W(x)] = x^{\top}\Sigma\,x = \sum_i\sum_k x_i x_k \Sigma_{ik}.
-$$
+\mathrm{Var}[W(x)] = x^{\top}\Sigma\,x = \sum_i\sum_k x_i x_k \Sigma_{ik}.
+```
 
 The mean is linear in $x$. The variance is quadratic, and its cross terms $x_i x_k\Sigma_{ik}$ are where co-movement enters. For two products with weight $w$ on the first,
 
-$$
+```math
 \sigma^2(w) = w^2\sigma_1^2 + (1-w)^2\sigma_2^2 + 2w(1-w)\,\rho\,\sigma_1\sigma_2 .
-$$
+```
 
-With $\rho = 1$ this is a perfect square, $\sigma(w) = w\sigma_1 + (1-w)\sigma_2$: a straight line. With $\rho < 1$ the cross term is smaller, so $\sigma(w)$ lies below that line, and the curve bows left. The lower $\rho$, the bigger the bow.
+With $\rho = 1$ this is a perfect square, $\sigma(w) = w\sigma_1 + (1-w)\sigma_2$: a straight line. With $\rho \lt  1$ the cross term is smaller, so $\sigma(w)$ lies below that line, and the curve bows left. The lower $\rho$, the bigger the bow.
 
 ---
 
@@ -53,12 +53,12 @@ Here the frontier is just the straight line from 100% Fibra IPCA+ to 100% Fibra 
 
 **Formal.** For a risk budget $s$, the efficient split is
 
-$$
+```math
 x^{\star}(s) = \arg\max_{x\in\Delta_n}\ \mu^{\top}x
 \quad\text{subject to}\quad x^{\top}\Sigma x \le s^2,
-$$
+```
 
-and the frontier is the curve $s \mapsto \big(s,\ \mu^{\top}x^{\star}(s)\big)$ for $s$ between the least risky split and the riskiest one worth having. This is **Markowitz's mean-variance problem** (1952), with the constraints of the simplex: no borrowing or short-selling, all the money invested.
+and the frontier is the curve $s \mapsto \big(s,\space \mu^{\top}x^{\star}(s)\big)$ for $s$ between the least risky split and the riskiest one worth having. This is **Markowitz's mean-variance problem** (1952), with the constraints of the simplex: no borrowing or short-selling, all the money invested.
 
 ---
 
@@ -66,9 +66,9 @@ and the frontier is the curve $s \mapsto \big(s,\ \mu^{\top}x^{\star}(s)\big)$ f
 
 **Idea.** Rather than solve the constrained problem for each $s$, give each split a **score** that rewards expected outcome and penalises risk, with a dial $\lambda$ for how much you dislike risk:
 
-$$
+```math
 \text{score}(x) = \text{expected outcome} - \tfrac{\lambda}{2}\times\text{variance}.
-$$
+```
 
 On the simplex, the score is a **landscape** with a single hilltop (panels 4 and 5, for three products, lighter = higher). The best split for that $\lambda$ is the hilltop.
 
@@ -79,19 +79,19 @@ Turning the dial from small to large slides the hilltop along the frontier, from
 
 ![Score landscape on the simplex of three products, for a low and a high risk aversion](img/step06-03.png)
 
-**Formal.** For each $\lambda > 0$, solve
+**Formal.** For each $\lambda \gt  0$, solve
 
-$$
+```math
 x^{\star}_{\lambda} = \arg\max_{x\in\Delta_n}\ \Big(\mu^{\top}x - \tfrac{\lambda}{2}\,x^{\top}\Sigma\,x\Big).
-$$
+```
 
 The objective is concave (because $\Sigma$ is positive semi-definite) and the simplex is convex, so there's one hilltop and no false peaks. Each $x^\star_\lambda$ is efficient: if another split had the same variance and a higher mean, it would have a higher score. As $\lambda$ runs from 0 to $\infty$, $x^{\star}_\lambda$ traces the frontier from the highest-mean corner to the minimum-variance split. (This is the Lagrangian form of 6.2, with $\lambda/2$ as the multiplier on the risk budget.)
 
 **Interpreting $\lambda/2$: a shadow price.** A *shadow price* is how much the best achievable result would improve if a constraint were loosened by one unit. Nobody sells that extra unit, so it has no market price, but the optimisation reveals what it would be worth. In Step 6 the constraint is the risk budget (variance $\le s^2$), and $\lambda/2$ is its shadow price: how much expected outcome one more unit of allowed variance would buy. It changes along the frontier, like a suitcase's weight limit: the second extra kilo (for a pair of shoes) is worth more to you than the fifth (for a third jumper). It's high at the low-risk end, where a little risk buys a lot, and low at the high-risk end. Formally, if $\mu^{\star}(s^2)$ is the best expected outcome for a variance budget $s^2$, then
 
-$$
+```math
 \frac{d\mu^{\star}}{d(s^2)} = \frac{\lambda}{2},
-$$
+```
 
 the slope of the frontier when variance is on the horizontal axis.
 
@@ -103,10 +103,10 @@ The dashboard uses $\lambda_k = 10^{-2+0{,}15k}$ for $k = 0,\dots,44$, a log-spa
 
 **Why climb at all? Isn't there a formula?** Partly. If the only rule were "shares sum to 100%" (negative shares allowed, which means short-selling), setting the gradient of the score to zero gives a closed form:
 
-$$
+```math
 x^{\star}(\lambda) = \frac{\Sigma^{-1}\mathbf 1}{\mathbf 1^{\top}\Sigma^{-1}\mathbf 1} + \frac{1}{\lambda}\,\Sigma^{-1}\big(\mu - m\,\mathbf 1\big),
 \qquad m = \frac{\mathbf 1^{\top}\Sigma^{-1}\mu}{\mathbf 1^{\top}\Sigma^{-1}\mathbf 1}.
-$$
+```
 
 That's the minimum-variance split plus a fixed tilt scaled by $1/\lambda$, so every frontier split is a blend of the same two splits (Merton, 1972). Two things break it here:
 
@@ -125,30 +125,30 @@ After 400 rounds the point has settled on the hilltop. That's **projected gradie
 Two details make it reliable for any set of products:
 
 - **Rescaling.** Outcomes are in reais, so $\mu$ is in the tens of thousands and $\Sigma$ in the millions. Both are divided by a typical spread $\kappa$ first, so the same step size and $\lambda$ grid suit any amount invested.
-- **Step size.** The step $\eta = 1/(\lambda\,\mathrm{tr}\,\Sigma' + 1)$ shrinks as the landscape gets more curved (large $\lambda$), so the climb never overshoots the hilltop.
+- **Step size.** The step $\eta = 1/(\lambda\thinspace \mathrm{tr}\thinspace \Sigma' + 1)$ shrinks as the landscape gets more curved (large $\lambda$), so the climb never overshoots the hilltop.
 
 Finally the 45 hilltops, plus the 100% highest-average split, are sorted by risk, and any that doesn't improve the expected outcome over the previous one is dropped. What remains is the frontier the dashboard draws. Here it has 8 points, listed in the table at the end.
 
-**Formal.** Rescale with $\kappa = \sqrt{\mathrm{tr}\,\Sigma/n}$, so that $\mu' = \mu/\kappa$ and $\Sigma' = \Sigma/\kappa^2$. The gradient of the score is
+**Formal.** Rescale with $\kappa = \sqrt{\mathrm{tr}\thinspace \Sigma/n}$, so that $\mu' = \mu/\kappa$ and $\Sigma' = \Sigma/\kappa^2$. The gradient of the score is
 
-$$
+```math
 \nabla\!\left(\mu'^{\top}x - \tfrac{\lambda}{2}x^{\top}\Sigma'x\right) = \mu' - \lambda\,\Sigma' x .
-$$
+```
 
 From $x^{(0)} = (1/n,\dots,1/n)$, iterate $j = 0,\dots,399$:
 
-$$
+```math
 x^{(j+1)} = \Pi_{\Delta}\!\Big(x^{(j)} + \eta\,\big(\mu' - \lambda\Sigma' x^{(j)}\big)\Big),
 \qquad \eta = \frac{1}{\lambda\,\mathrm{tr}\,\Sigma' + 1}.
-$$
+```
 
 $\Pi_\Delta$ is the Euclidean projection onto the simplex, the nearest point in $\Delta_n$:
 
-$$
+```math
 \Pi_\Delta(y) = \max(y - \theta\,\mathbf 1,\ 0),
-$$
+```
 
-with the threshold $\theta$ chosen so the result sums to 1. Sort $y$ in decreasing order as $u_1 \ge \dots \ge u_n$, find the largest $\rho$ with $u_\rho - \frac{1}{\rho}\big(\sum_{j\le\rho}u_j - 1\big) > 0$, and set $\theta = \frac{1}{\rho}\big(\sum_{j\le\rho}u_j - 1\big)$ (Duchi et al., 2008).
+with the threshold $\theta$ chosen so the result sums to 1. Sort $y$ in decreasing order as $u_1 \ge \dots \ge u_n$, find the largest $\rho$ with $u_\rho - \frac{1}{\rho}\big(\sum_{j\le\rho}u_j - 1\big) \gt  0$, and set $\theta = \frac{1}{\rho}\big(\sum_{j\le\rho}u_j - 1\big)$ (Duchi et al., 2008).
 
 Rescaling doesn't change the solutions: maximising $\mu'^\top x - \frac{\lambda}{2}x^\top\Sigma' x$ is the same as maximising $\mu^\top x - \frac{\lambda}{2\kappa}x^\top\Sigma x$, so it only relabels the dial.
 

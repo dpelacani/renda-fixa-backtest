@@ -25,19 +25,19 @@ Note how differently the two behave. CDI's deviation drifts slowly and stays on 
 
 **Formal.** Let $\hat\varepsilon_1,\dots,\hat\varepsilon_T$ be the fitted surprise pairs from Step 3 ($T \approx 200$). For each month $t = 1,\dots,L$:
 
-$$
+```math
 J_t \sim \text{Uniform}\{1,\dots,T\}\ \text{(independently)},\qquad
 \varepsilon^{*}_t = \hat\varepsilon_{J_t},
-$$
+```
 
-$$
+```math
 d_t = \Phi\, d_{t-1} + \varepsilon^{*}_t,\qquad d_0 = 0,
-$$
+```
 
-$$
+```math
 c_t = \max\!\big(\bar c_t + d_{c,t},\ 0\big),\qquad
 \pi_t = \max\!\big(\bar\pi_t + d_{\pi,t},\ -0{,}02\big).
-$$
+```
 
 The floors stop CDI from going negative and inflation from falling below −2% in a month. They are safety rails for extreme paths and almost never bind.
 
@@ -56,9 +56,9 @@ This technique is called a **bootstrap** (Efron, 1979): treat the observed data 
 
 **Formal.** Redrawing uniformly from the fitted surprises means sampling from their **empirical distribution**, which puts probability $1/T$ on each observed pair:
 
-$$
+```math
 \hat F(\varepsilon) = \frac{1}{T}\sum_{s=1}^{T} \mathbf 1\{\hat\varepsilon_s \le \varepsilon\}.
-$$
+```
 
 The alternative would be $\varepsilon^{*}_t \sim \mathcal N(0,\Omega)$, using the covariance $\Omega$ from 3.6. Both have the same spread and the same correlation; only $\hat F$ keeps the real tails and shape.
 
@@ -82,17 +82,17 @@ What the cloud shows, for 2010–2026 dynamics:
 
 **Formal.** We draw $M = 2.000$ independent paths $m = 1,\dots,M$, each giving monthly rates $(c^{(m)}_t, \pi^{(m)}_t)$. The 3-year averages are the compounded annual rates:
 
-$$
+```math
 \bar c^{(m)} = \Big(\prod_{t=1}^{L} \big(1 + c^{(m)}_t\big)\Big)^{12/L} - 1,
 \qquad
 \bar \pi^{(m)} = \Big(\prod_{t=1}^{L} \big(1 + \pi^{(m)}_t\big)\Big)^{12/L} - 1.
-$$
+```
 
 **How many paths are enough?** Every number we read from the simulation carries some sampling noise, which shrinks as $1/\sqrt M$. For example, the average of the 2.000 CDI averages is uncertain by about
 
-$$
+```math
 \frac{\text{spread}}{\sqrt{M}} \approx \frac{2{,}4}{\sqrt{2000}} \approx 0{,}05 \text{ points.}
-$$
+```
 
 Tail numbers are noisier, because only about $0{,}05 \times 2000 = 100$ paths fall in the worst 5%. That is enough for a stable 5% quantile but not for, say, the worst 0,1%.
 
@@ -109,21 +109,21 @@ It is **measured** by looking across the 2.000 paths at a given month and asking
 
 **Formal.** At month $t$ the deviation is a sum of all surprises so far, each shrunk by its age:
 
-$$
+```math
 d_t = \sum_{j=0}^{t-1} \Phi^{\,j}\,\varepsilon^{*}_{t-j}.
-$$
+```
 
 The model's uncertainty at month $t$ is the spread of $d_t$ across paths, estimated directly from the simulation:
 
-$$
-\widehat{\operatorname{sd}}(d_{c,t}) = \sqrt{\frac{1}{M-1}\sum_{m=1}^{M}\big(d^{(m)}_{c,t}-\bar d_{c,t}\big)^2 }.
-$$
+```math
+\widehat{\mathrm{sd}}(d_{c,t}) = \sqrt{\frac{1}{M-1}\sum_{m=1}^{M}\big(d^{(m)}_{c,t}-\bar d_{c,t}\big)^2 }.
+```
 
 Ignoring the small cross-echoes, it also has a closed form (the lines in the figure), from Step 3's exercise:
 
-$$
-\operatorname{sd}(d_t) = \sigma\sqrt{\frac{1-b^{2t}}{1-b^{2}}},
-$$
+```math
+\mathrm{sd}(d_t) = \sigma\sqrt{\frac{1-b^{2t}}{1-b^{2}}},
+```
 
 which starts at $\sigma$ in month 1 and levels off at $\sigma/\sqrt{1-b^2}$: quickly when the echo $b$ is small (IPCA), slowly when it is close to 1 (CDI).
 
@@ -141,9 +141,9 @@ Changing the seed would give a different but statistically equivalent set of fut
 
 **Formal.** A linear congruential generator:
 
-$$
+```math
 z_{k+1} = (1664525\, z_k + 1013904223) \bmod 2^{32},\qquad z_0 = 20261219,\qquad u_k = z_k / 2^{32} \in [0,1),
-$$
+```
 
 and the month picked is $J = \lfloor u_k \cdot T \rfloor + 1$.
 

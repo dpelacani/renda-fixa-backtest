@@ -32,7 +32,7 @@ Below is one future picked from the 2.000 (left), in which CDI averaged 13,6% an
 
 **Formal.** Write $c_t$ and $\pi_t$ for the monthly CDI and IPCA on a path (decimals per month, as in Step 4), and $r$ or $p$ for the contracted rate. The monthly growth factor $f_{i,t}$ of investment $i$ is
 
-$$
+```math
 f_{i,t} =
 \begin{cases}
 1 + p\,c_t & \text{\% of CDI (}p = 1{,}081\text{ for 108,1\%)}\\[2pt]
@@ -40,13 +40,13 @@ f_{i,t} =
 (1+\pi_t)\,(1+r)^{1/12} & \text{IPCA} + r\\[2pt]
 (1+c_t)\,(1+r)^{1/12} & \text{CDI} + r
 \end{cases}
-$$
+```
 
 and the gross growth over the $L$ months is the product
 
-$$
+```math
 G_i = \prod_{t=1}^{L} f_{i,t}, \qquad V^{\text{gross}}_i = A\,G_i,
-$$
+```
 
 with $A$ = R$40.000. For a prefixado, $G_i = (1+r)^{L/12}$ is the same number on every path. That single fact drives most of what follows.
 
@@ -62,23 +62,23 @@ This is why a lower rate can still compete. On this future, LCA Agrolend at 89,5
 
 **Formal.** With $\tau(n)$ the IR rate for money held $n$ months,
 
-$$
+```math
 \tau(n)=\begin{cases}0{,}225 & n\le 6\\ 0{,}20 & n\le 12\\ 0{,}175 & n\le 24\\ 0{,}15 & n>24\end{cases}
 \qquad (\tau \equiv 0 \text{ if exempt}),
-$$
+```
 
 the value you receive is
 
-$$
+```math
 V_i = V^{\text{gross}}_i - \tau(L)\,\max\!\big(V^{\text{gross}}_i - A,\ 0\big).
-$$
+```
 
 **With monthly contributions** (the dashboard's optional field), each deposit $a_j$ made at month $j$ is its own little investment: it grows only over the months after it, and is taxed by its own age. So the formula becomes a sum over deposits:
 
-$$
+```math
 V_i = \sum_{j=0}^{L-1}\Big[a_j\,G_i(j,L) \;-\; \tau(L-j)\,\max\!\big(a_j\,G_i(j,L) - a_j,\ 0\big)\Big],
 \qquad G_i(j,L)=\prod_{t=j+1}^{L} f_{i,t}.
-$$
+```
 
 A deposit made 5 months before maturity pays 22,5% on its (small) gain, even though the first deposit pays 15%.
 
@@ -98,9 +98,9 @@ Read panel 3 row by row:
 
 **Formal.** For future $m = 1,\dots,M$ (with $M = 2.000$), applying 5.1 and 5.2 to that future's path $(c^{(m)}_t, \pi^{(m)}_t)$ gives one number $V^{(m)}_i$. Stacking them gives the **outcome matrix**
 
-$$
+```math
 \mathbf V = \big[V^{(m)}_i\big] \in \mathbb R^{\,n \times M},
-$$
+```
 
 one row per investment ($n = 5$ here) and one column per future. Each row is the empirical distribution of that investment's outcome. Everything in Steps 6 and 7 is computed from $\mathbf V$ alone.
 
@@ -122,17 +122,17 @@ Neither view is "correct". They answer different questions. Nominal asks: *will 
 
 **Formal.** The price level over the window is
 
-$$
+```math
 D^{(m)} = \prod_{t=1}^{L}\big(1+\pi^{(m)}_t\big), \qquad
 V^{(m),\text{real}}_i = \frac{V^{(m)}_i}{D^{(m)}}.
-$$
+```
 
-For a taxed IPCA$+r$ held $L$ months, $V^{\text{gross}} = A\,D\,(1+r)^{L/12}$, so
+For a taxed IPCA$+r$ held $L$ months, $V^{\text{gross}} = A\thinspace D\thinspace (1+r)^{L/12}$, so
 
-$$
+```math
 \frac{V}{D} = \frac{A D (1+r)^{L/12} - \tau\,\big(A D (1+r)^{L/12} - A\big)}{D}
 = \underbrace{A(1+r)^{L/12}(1-\tau)}_{\text{same on every path}} \;+\; \underbrace{\frac{\tau A}{D}}_{\text{the only random part}}.
-$$
+```
 
 With $\tau A = 0{,}15 \times 40.000 = $ R$6.000, the random part moves only by about R$0,2k as $D$ varies across futures. That's the thin green sliver in panel 4.
 
@@ -151,11 +151,11 @@ This is what makes **mixing** useful (Step 6). Two investments that don't fall t
 
 **Formal.** From the outcome matrix, the mean of investment $i$ and the covariance of $i$ and $k$ are
 
-$$
+```math
 \mu_i = \frac1M\sum_{m=1}^{M} V^{(m)}_i,
 \qquad
 \Sigma_{ik} = \frac{1}{M-1}\sum_{m=1}^{M}\big(V^{(m)}_i-\mu_i\big)\big(V^{(m)}_k-\mu_k\big),
-$$
+```
 
 with correlation $\rho_{ik} = \Sigma_{ik}/\sqrt{\Sigma_{ii}\Sigma_{kk}}$. The vector $\mu$ and the matrix $\Sigma$ are this step's output, along with $\mathbf V$ itself. Step 6 uses $\mu$ and $\Sigma$ to find the best mixes, and the full $\mathbf V$ for the bad-case quantiles.
 

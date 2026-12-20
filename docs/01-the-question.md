@@ -24,17 +24,17 @@ Notice also the grey columns. A prefixado gives the same number in every row, be
 
 **Formal.** With $n$ investments and $M$ futures, the table is a matrix $\mathbf V \in \mathbb R^{n\times M}$. (It is the picture turned on its side: in the formulas, investments are rows and futures are columns, matching Step 5.) A split is a vector of weights
 
-$$
+```math
 x \in \Delta_n = \Big\{x \in \mathbb R^n : x_i \ge 0,\ \sum_{i=1}^{n} x_i = 1\Big\},
-$$
+```
 
 the **simplex**: no negative amounts, and the whole R$40.000 invested. In future $m$, the mix is worth
 
-$$
+```math
 W^{(m)}(x) = \sum_{i=1}^{n} x_i\,V^{(m)}_i ,
 \qquad\text{or, for all futures at once,}\qquad
 W(x) = \mathbf V^{\top} x \in \mathbb R^{M}.
-$$
+```
 
 The vector $W(x)$, one value per future, *is* the mix's range of outcomes. Every risk number later (expected value, bad case, chance of beating CDI) is a statistic of this vector.
 
@@ -59,9 +59,9 @@ Two conditions make that true, and each one removes an input:
 
 **Formal.** For investment $i$ and future $m$, the final value is a function of the two paths only:
 
-$$
+```math
 V^{(m)}_i = g_i\big(c^{(m)}_{1:L},\ \pi^{(m)}_{1:L}\big),
-$$
+```
 
 where $c_{1:L}$ and $\pi_{1:L}$ are the monthly CDI and IPCA over the $L = 36$ months, and $g_i$ is the contract's payout formula net of IR (written out in Step 5). So the uncertainty to model is a pair of time series, and nothing else. Steps 2 to 4 build $M = 2.000$ realistic pairs.
 
@@ -85,20 +85,20 @@ So selling early adds a new input to every row: **the market rate on the day you
 
 **Formal.** Money grows by $(1+r)$ per year, so going back in time divides by $(1+r)$ per year. The **present value** of an amount $F$ due in $T$ years is
 
-$$
+```math
 PV = \frac{F}{(1+r)^{T}},
 \qquad\text{e.g.}\quad \frac{14.933}{1{,}143} = 13.065 .
-$$
+```
 
 If each period has its own rate, divide by each step in turn: $PV = F \big/ \prod_{t=1}^{T}(1+r_t)$, the mirror image of how the dashboard compounds CDI forward.
 
 For a small rate change $\delta$, take the logarithm and differentiate:
 
-$$
+```math
 \ln PV = \ln F - T\ln(1+r)
 \quad\Rightarrow\quad
 \frac{\Delta PV}{PV} \approx -\frac{T}{1+r}\,\delta .
-$$
+```
 
 The relative price change is proportional to $T$, the time to the pot. That factor $T/(1+r)$ is the **(modified) duration**: 40 × 0,05 points ≈ 2% for Renda+. A title with many payments is a sum of such terms, and its duration is the value-weighted average of the times to each payment.
 
