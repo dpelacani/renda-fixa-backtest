@@ -89,12 +89,13 @@ Main pieces of the script, for orientation:
 
 How the "From today" projection and the Monte Carlo risk analysis work, step by step:
 
-1. [Steps 1 and 2: the question, and the best guess of the future](docs/01-02-question-and-best-guess.md)
-2. [Step 3: how reality wobbles around the forecast](docs/03-how-reality-wobbles.md)
-3. [Step 4: drawing 2.000 possible futures](docs/04-drawing-2000-futures.md)
-4. [Step 5: valuing every investment on every future](docs/05-valuing-every-investment.md)
-5. [Step 6: finding the best splits (the efficient frontier)](docs/06-finding-the-best-splits.md)
-6. [Step 7: reading the frontier](docs/07-reading-the-frontier.md)
+1. [Step 1: what exactly are we deciding, and what's uncertain?](docs/01-the-question.md)
+2. [Step 2: the expected path, our best guess of the future](docs/02-the-best-guess.md)
+3. [Step 3: how reality wobbles around the forecast](docs/03-how-reality-wobbles.md)
+4. [Step 4: drawing 2.000 possible futures](docs/04-drawing-2000-futures.md)
+5. [Step 5: valuing every investment on every future](docs/05-valuing-every-investment.md)
+6. [Step 6: finding the best splits (the efficient frontier)](docs/06-finding-the-best-splits.md)
+7. [Step 7: reading the frontier](docs/07-reading-the-frontier.md)
 
 ## Notes
 
