@@ -7,6 +7,28 @@ Everything runs in the browser. No server, build tools or packages are needed to
 > [!WARNING]
 > **Disclaimer: this is not financial advice.** This project is an educational analysis tool. Nothing in it is a recommendation to buy, sell or hold any investment. The results come from historical data, survey forecasts and simulations, and real outcomes can differ. Past performance does not guarantee future results. The products, rates and amounts in the examples are illustrations only. If you choose to use this tool to make investment decisions, you do so at your own risk and you are solely responsible for them.
 
+## What it does
+
+**1. Backtest on real history.** Pick an amount, an optional monthly contribution, the period and a window length. The dashboard tests every rolling window in that period and headlines the investment with the best median return. Results can be nominal or real (after IPCA), and net of IR or gross.
+
+![Headline result and backtest settings](img/01-backtest-settings.png)
+
+**2. Choose what to compare.** Add products as % of CDI, CDI + x, prefixado or IPCA + x, edit any rate in place, and tick "IR-exempt" for LCI, LCA, CRI, CRA and debêntures incentivadas. Quick-add buttons cover common offers.
+
+![Investments to compare](img/02-investments.png)
+
+**3. Inspect one window.** Drag the pink band over the CDI and IPCA history to see how each investment grew month by month in that window, with its final value, net gain, IR paid and annualised return.
+
+![Inspecting a single 3-year window](img/03-inspect-window.png)
+
+**4. Project from today.** Runs the same investments forward along the Focus survey's expected path for CDI and IPCA. The sliders shift CDI or inflation away from the forecast, and the forecast inputs can be edited.
+
+![Projection from today along the Focus path](img/04-from-today.png)
+
+**5. Risk and the best mixes.** Simulates 2.000 possible 3-year futures around the forecast and finds the efficient frontier, from the lowest-risk mix to the one with the highest expected value. For the mix you select, it shows the split, the expected final value, the bad and best cases (5% and 95%) and the chance of beating 100% of CDI. The [tutorial](#tutorial) explains the method.
+
+![Simulated outcomes along the efficient frontier](img/05-risk-frontier.png)
+
 ## Quick start
 
 Open `index.html` in a browser (double-click it). That's all.
@@ -33,6 +55,7 @@ Your settings and investments are saved in the browser's local storage, separate
 | `build.py` | Puts the data into the template and writes `index.html`. |
 | `update_data.py` | Downloads fresh CDI and IPCA from the Banco Central SGS API, then runs `build.py`. |
 | `docs/` | The method tutorial (Steps 1 to 7), with its figures in `docs/img/`. |
+| `img/` | Screenshots used in this README. |
 | `LICENSE` | MIT license. |
 
 Both scripts need only Python 3 (standard library).
