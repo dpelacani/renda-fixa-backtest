@@ -4,6 +4,9 @@ A single-page dashboard that compares Brazilian fixed-income investments (% of C
 
 Everything runs in the browser. No server, build tools or packages are needed to view it.
 
+> [!WARNING]
+> **Disclaimer: this is not financial advice.** This project is an educational analysis tool. Nothing in it is a recommendation to buy, sell or hold any investment. The results come from historical data, survey forecasts and simulations, and real outcomes can differ. Past performance does not guarantee future results. The products, rates and amounts in the examples are illustrations only. If you choose to use this tool to make investment decisions, you do so at your own risk and you are solely responsible for them.
+
 ## Quick start
 
 Open `index.html` in a browser (double-click it). That's all.
@@ -74,7 +77,6 @@ How the "From today" projection and the Monte Carlo risk analysis work, step by 
 
 - Fonts load from Google Fonts. Offline, the page falls back to system fonts.
 - Tesouro historical rates are not bundled. Load the Tesouro Transparente "Taxas dos Títulos Ofertados pelo Tesouro Direto" CSV through the dashboard's file picker. It's kept in local storage.
-- This is an analysis tool, not financial advice.
 
 ## License
 
