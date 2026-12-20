@@ -233,18 +233,18 @@ td.best{color:var(--acc);font-weight:700}
     <div>
       <label class="sl" for="pcs"><div><span>CDI vs forecast</span><b id="pcsV"></b></div><input type="range" id="pcs" min="-6" max="6" step="0.25"></label>
       <label class="sl" for="pis"><div><span>Inflation vs forecast</span><b id="pisV"></b></div><input type="range" id="pis" min="-3" max="6" step="0.25"></label>
-      <details><summary style="font-size:14px"><b>Forecast inputs</b> <span style="color:var(--mute)">Focus survey, 7 Dec 2026</span></summary>
+      <details><summary style="font-size:14px"><b>Forecast inputs</b> <span style="color:var(--mute)">Focus survey, {{FOCUS_DATE}}</span></summary>
         <div class="fcg">
           <label>Selic now<input id="fsel" type="number" step="0.25"></label>
-          <label>Selic end 2027<input id="fs0" type="number" step="0.25"></label>
-          <label>Selic end 2028<input id="fs1" type="number" step="0.25"></label>
-          <label>Selic end 2029<input id="fs2" type="number" step="0.25"></label>
+          <label>Selic end {{Y1}}<input id="fs0" type="number" step="0.25"></label>
+          <label>Selic end {{Y2}}<input id="fs1" type="number" step="0.25"></label>
+          <label>Selic end {{Y3}}<input id="fs2" type="number" step="0.25"></label>
           <span></span>
-          <label>IPCA 2027<input id="fi0" type="number" step="0.05"></label>
-          <label>IPCA 2028<input id="fi1" type="number" step="0.05"></label>
-          <label>IPCA 2029<input id="fi2" type="number" step="0.05"></label>
+          <label>IPCA {{Y1}}<input id="fi0" type="number" step="0.05"></label>
+          <label>IPCA {{Y2}}<input id="fi1" type="number" step="0.05"></label>
+          <label>IPCA {{Y3}}<input id="fi2" type="number" step="0.05"></label>
         </div>
-        <p class="sub" style="margin-top:8px">Later years repeat 2029. Selic moves in a straight line to each year-end value; CDI is taken as Selic minus 0,10 pp. <button type="button" id="fcReset" style="border:1px solid var(--line);border-radius:18px;background:transparent;height:36px;padding:0 12px;cursor:pointer;font-size:14px">Reset to Focus</button></p>
+        <p class="sub" style="margin-top:8px">Later years repeat {{Y3}}. Selic moves in a straight line to each year-end value; CDI is taken as Selic minus 0,10 pp. <button type="button" id="fcReset" style="border:1px solid var(--line);border-radius:18px;background:transparent;height:36px;padding:0 12px;cursor:pointer;font-size:14px">Reset to Focus</button></p>
       </details>
     </div>
     <div><div class="legend"><span><i style="background:var(--s1)"></i>CDI assumed</span><span><i style="background:var(--ref)"></i>IPCA assumed</span></div><div class="chart" id="proj"><svg id="projSvg" height="190" role="img" aria-label="Assumed CDI and IPCA path"></svg></div></div>
@@ -276,7 +276,7 @@ td.best{color:var(--acc);font-weight:700}
     <li>Annualized return is the money-weighted rate (IRR) of the cash flows, so it stays comparable with monthly contributions. Real figures deflate every cash flow by cumulative IPCA to start-of-window reais.</li>
     <li>“Tesouro history” uses the morning buy rate (Taxa Compra Manhã) on the first trading day of the month, from Tesouro Prefixado and Tesouro IPCA+ titles (with and without semiannual coupons), interpolated by years to maturity. It begins in the early 2000s; earlier months use your fixed rate.</li>
     <li>IPCA uses the month the inflation occurred (the real NTN-B accrual lags this slightly).</li>
-    <li>“From today” starts in January 2027. Selic moves in a straight line from its current level to each year-end median of the Central Bank’s Focus survey (7 Dec 2026: 13,00% end 2027, 11,00% end 2028, 10,50% end 2029, then flat); CDI is Selic minus 0,10 pp. IPCA follows the Focus annual medians (5,32% in 2027, 4,02% in 2028, 4,00% in 2029, then flat). The sliders shift every month of the path by the same amount. Same tax and contribution rules as the backtest.</li>
+    <li>“From today” starts in January {{Y1}}. Selic moves in a straight line from its current level to each year-end median of the Central Bank’s Focus survey ({{FOCUS_DATE}}: {{S1}} end {{Y1}}, {{S2}} end {{Y2}}, {{S3}} end {{Y3}}, then flat); CDI is Selic minus 0,10 pp. IPCA follows the Focus annual medians ({{I1}} in {{Y1}}, {{I2}} in {{Y2}}, {{I3}} in {{Y3}}, then flat). The sliders shift every month of the path by the same amount. Same tax and contribution rules as the backtest.</li>
   </ul></details>
   <details style="margin-top:8px"><summary><b>Data used: CDI and IPCA by year</b></summary>
   <p class="sub">Monthly values from numerando.com.br tables (CDI: B3/Cetip; IPCA: IBGE via BCB series 433), retrieved December 2026. December 2026 CDI is partial and excluded; data ends November 2026.</p>
@@ -288,7 +288,7 @@ td.best{color:var(--acc);font-weight:700}
   <p>Choosing between Brazilian fixed-income products (CDBs at a percentage of CDI, prefixados, IPCA-linked titles, tax-exempt LCI and LCA) is a bet on two macroeconomic rates: the interbank rate (CDI) and inflation (IPCA). Historical backtests show how each product would have done in past windows, but the decision is forward-looking and the past windows started from different rates. A point forecast, such as the Focus survey, tells us the most likely path but not how far reality may stray from it, nor how the products’ outcomes move together.</p>
   <p>This note combines the two: the forecast supplies the expected path, and a simple time-series model fitted to history supplies realistic deviations around it. Valuing every product on many simulated paths gives a full distribution of outcomes for any allocation, from which we derive the mean-variance efficient frontier and a downside-aware default choice. All steps run in this page and are fully reproducible.</p>
   <h4>2. Data</h4>
-  <p>Monthly CDI and IPCA rates (% per month) from January 2000 to November 2026, as listed in “Data used”. The model is estimated on the period selected at the top of the page (“Windows start from” to “Windows end by”); if that period holds fewer than 24 months, the full sample is used. The expected path uses the Focus survey medians of 7 December 2026 (section 3.2).</p>
+  <p>Monthly CDI and IPCA rates (% per month) from January 2000 to November 2026, as listed in “Data used”. The model is estimated on the period selected at the top of the page (“Windows start from” to “Windows end by”); if that period holds fewer than 24 months, the full sample is used. The expected path uses the Focus survey medians of {{FOCUS_DATE_LONG}} (section 3.2).</p>
   <h4>3. Methodology</h4>
   <h5>3.1 Problem formulation</h5>
   <p>An investor places an initial amount <i>A</i> and, optionally, a monthly contribution <i>C</i> across <i>n</i> products (the investments listed above), for a horizon of <i>L</i> months (the window length). Every product is held to maturity and is assumed free of credit loss (within FGC limits), so there is no market-price or default risk. The final value of each product depends only on the monthly paths of CDI and IPCA. The decision variable is the weight vector <i>x</i> = (<i>x</i><sub>1</sub>, …, <i>x</i><sub>n</sub>), with <i>x</i><sub>i</sub> ≥ 0 and ∑<i>x</i><sub>i</sub> = 1, applied to both the initial amount and the contributions.</p>
@@ -320,7 +320,7 @@ td.best{color:var(--acc);font-weight:700}
   </tbody></table></div>
   <div class="scroll"><table><thead><tr><th>Table B. Constant</th><th>Value</th><th>Why</th></tr></thead><tbody>
    <tr><td>Gap between Selic and CDI</td><td>0,10 pp a year</td><td>Typical difference between the Selic target and the effective CDI in recent years; an approximation</td></tr>
-   <tr><td>Focus inputs</td><td>Selic 13,75% now; 13,00%, 11,00%, 10,50% at the end of 2027, 2028, 2029. IPCA 5,32%, 4,02%, 4,00%</td><td>Central Bank Focus survey medians of 7 December 2026; editable</td></tr>
+   <tr><td>Focus inputs</td><td>Selic {{SEL}} now; {{S1}}, {{S2}}, {{S3}} at the end of {{Y1}}, {{Y2}}, {{Y3}}. IPCA {{I1}}, {{I2}}, {{I3}}</td><td>Central Bank Focus survey medians of {{FOCUS_DATE_LONG}}; editable</td></tr>
    <tr><td>Income-tax brackets</td><td>22,5%, 20%, 17,5%, 15%</td><td>Brazil’s regressive table for fixed income, by days held (up to 180, 360, 720, more)</td></tr>
    <tr><td>Minimum estimation sample</td><td>24 months</td><td>Enough observations for the six VAR coefficients; shorter periods fall back to the full sample</td></tr>
    <tr><td>Rate floors</td><td>CDI ≥ 0; IPCA ≥ −2% a month</td><td>Rule out negative CDI and implausible deflation; they rarely bind</td></tr>
@@ -331,7 +331,7 @@ td.best{color:var(--acc);font-weight:700}
    <tr><td>Default quantile</td><td>5%</td><td>Conventional level for a “bad but plausible” outcome (as in Value at Risk)</td></tr>
   </tbody></table></div>
   <h5>3.2 Expected (central) path</h5>
-  <p>The expected path comes from the Focus survey of 7 December 2026, editable under “Forecast inputs”. Selic moves linearly, month by month, from its current level to each year-end median and stays flat after the last year given. Annual CDI is Selic minus 0,10 pp. Annual IPCA is the median for each calendar year. The sliders add a constant shift to every month’s annual rate. Annual rates <i>r</i> are converted to monthly rates as (1 + <i>r</i>)<sup>1/12</sup> − 1. We call the resulting monthly central paths <i>c̄</i><sub>t</sub> and <i>π̄</i><sub>t</sub>.</p>
+  <p>The expected path comes from the Focus survey of {{FOCUS_DATE_LONG}}, editable under “Forecast inputs”. Selic moves linearly, month by month, from its current level to each year-end median and stays flat after the last year given. Annual CDI is Selic minus 0,10 pp. Annual IPCA is the median for each calendar year. The sliders add a constant shift to every month’s annual rate. Annual rates <i>r</i> are converted to monthly rates as (1 + <i>r</i>)<sup>1/12</sup> − 1. We call the resulting monthly central paths <i>c̄</i><sub>t</sub> and <i>π̄</i><sub>t</sub>.</p>
   <h5>3.3 Stochastic model for CDI and IPCA</h5>
   <p>Let <i>y</i><sub>t</sub> = (<i>c</i><sub>t</sub>, <i>π</i><sub>t</sub>) be monthly CDI and IPCA, as decimals. We fit a VAR(1) (Sims, 1980):</p>
   <p class="eq"><i>y</i><sub>t</sub> = <i>a</i> + Φ <i>y</i><sub>t−1</sub> + <i>ε</i><sub>t</sub></p>
@@ -631,7 +631,7 @@ $('tdFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('tdStatu
 
 /* ---------- projection from today ---------- */
 const FC0={{FOCUS}};
-const PY0=2027;
+const PY0={{Y1}};
 function fc(){if(!st.fc)st.fc=JSON.parse(JSON.stringify(FC0));if(st.cs==null)st.cs=0;if(st.is==null)st.is=0;return st.fc}
 function ppath(cS,iS,L){const F=fc(),c=new Float64Array(L),p=new Float64Array(L),ca=new Float64Array(L),ia=new Float64Array(L);
  for(let m=0;m<L;m++){const y=Math.floor(m/12),mo=m%12,k=Math.min(y,2),from=y===0?F.sel:F.s[Math.min(y-1,2)],sel=from+(F.s[k]-from)*(mo+1)/12;

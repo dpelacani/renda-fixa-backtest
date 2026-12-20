@@ -44,9 +44,7 @@ python3 update_data.py
 
 This uses SGS series 4391 (CDI) and 433 (IPCA). Alternatively, edit the two CSV files by hand (one row per month, no gaps, starting at 2000-01) and run `python3 build.py`.
 
-**A new Focus survey:** edit `data/focus.json` (Selic today, Selic at the end of each of the next 3 years, IPCA for each of the next 3 years), then run `python3 build.py`. You can also change these inside the dashboard. That change is kept in your browser only.
-
-The projection starts in January 2027 (`PY0` in `src/template.html`). Change it there if you rebuild in a later year.
+**A new Focus survey:** edit `data/focus.json`, then run `python3 build.py`. It holds the survey `date`, the `first_year` the forecasts cover, Selic today (`sel`), Selic at the end of `first_year` and the 2 years after (`s`), and IPCA for those 3 years (`i`). The projection starts in January of `first_year`, and the page's year labels, survey date and quoted Focus figures all follow from this file. You can also change the figures inside the dashboard. That change is kept in your browser only.
 
 ## Editing the dashboard
 

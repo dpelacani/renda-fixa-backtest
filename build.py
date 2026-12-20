@@ -5,6 +5,10 @@ Usage:  python3 build.py
 Only the Python standard library is needed.
 """
 import csv, json, pathlib, sys
+from datetime import date
+
+MONTHS = ["January", "February", "March", "April", "May", "June", "July",
+          "August", "September", "October", "November", "December"]
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -44,11 +48,30 @@ def main():
     fc = {"sel": focus["sel"], "s": focus["s"], "i": focus["i"]}
     if len(fc["s"]) != 3 or len(fc["i"]) != 3:
         sys.exit("focus.json: 's' and 'i' must each have 3 values")
+    try:
+        d = date.fromisoformat(focus["date"])
+        y1 = int(focus["first_year"])
+    except (KeyError, ValueError) as e:
+        sys.exit(f"focus.json: needs 'date' (YYYY-MM-DD) and 'first_year' (e.g. 2027): {e}")
+
+    pc = lambda v: f"{v:.2f}".replace(".", ",") + "%"  # pt-BR style, as in the page
+    subs = {
+        "CDI_S": wrap(cdi), "IPCA_S": wrap(ipca),
+        "FOCUS": json.dumps(fc, separators=(",", ":")),
+        "FOCUS_DATE": f"{d.day} {MONTHS[d.month - 1][:3]} {d.year}",
+        "FOCUS_DATE_LONG": f"{d.day} {MONTHS[d.month - 1]} {d.year}",
+        "SEL": pc(fc["sel"]),
+    }
+    for k in range(3):
+        subs[f"Y{k + 1}"] = str(y1 + k)
+        subs[f"S{k + 1}"] = pc(fc["s"][k])
+        subs[f"I{k + 1}"] = pc(fc["i"][k])
 
     html = (ROOT / "src" / "template.html").read_text(encoding="utf-8")
-    html = (html.replace("{{CDI_S}}", wrap(cdi))
-                .replace("{{IPCA_S}}", wrap(ipca))
-                .replace("{{FOCUS}}", json.dumps(fc, separators=(",", ":"))))
+    for k, v in subs.items():
+        html = html.replace("{{" + k + "}}", v)
+    if "{{" in html:
+        sys.exit("template.html: unknown placeholder " + html[html.index("{{"):][:30])
     (ROOT / "index.html").write_text(html, encoding="utf-8")
     last = 2000 + (n - 1) // 12, (n - 1) % 12 + 1
     print(f"wrote index.html: {n} months, Jan 2000 to {last[0]}-{last[1]:02d}")
