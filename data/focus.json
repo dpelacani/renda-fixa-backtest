@@ -1,0 +1,14 @@
+{
+  "_note": "Focus survey medians, % a year. sel = Selic today; s = Selic at the end of the next 3 years; i = IPCA for each of the next 3 years. Source: Banco Central Focus report of 7 Dec 2026.",
+  "sel": 13.75,
+  "s": [
+    13,
+    11,
+    10.5
+  ],
+  "i": [
+    5.32,
+    4.02,
+    4
+  ]
+}

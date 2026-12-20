@@ -1,0 +1,882 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brazilian fixed income backtest</title>
+<meta name="claude:search" content="An interactive backtest of Brazilian fixed-income investments (CDB as % of CDI, CDI plus spread, prefixado, IPCA plus X) using monthly CDI and IPCA since 2000. Choose an amount, monthly contributions, a period and a window length to see rolling-window returns, drag a window to inspect it month by month, and compare net-of-tax and inflation-adjusted results. Like a renda fixa simulator or rolling returns calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef1f6,#070f26);--panel:light-dark(#fff,#0f1a38);--ink:light-dark(#141a2b,#e9edf6);--mute:light-dark(#5b6478,#9aa6c0);--line:light-dark(#dde2ec,#24304f);--band:#0b1f4b;--acc:light-dark(#e0115f,#ff4d8d);--ref:light-dark(#8a93a6,#7c88a3);
+--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b);--s6:light-dark(#008a17,#0aac23);--s7:light-dark(#6a4ce2,#9887ef);--s8:light-dark(#ec4647,#eb6263)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.1;margin:0}
+h2{font-size:22px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+.panel{background:var(--panel);border-radius:10px;padding:18px;margin:16px 0}
+.sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{font-weight:600;color:var(--mute);font-size:13px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:26px 0 22px}
+header h1{font-size:clamp(28px,4.4vw,46px);max-width:30ch}
+header p{margin:10px 0 0;color:#c9d3ea;max-width:70ch;font-size:16px}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px}
+.kpi b{display:block;font:700 26px/1.1 "Red Hat Display",sans-serif;color:#fff}.kpi span{font-size:13px;color:#c9d3ea}
+</style>
+<header><div class="wrap">
+  <h1 id="headline">Brazilian fixed income, back-tested on real CDI and IPCA</h1>
+  <p id="lede">Monthly CDI and IPCA from January 2000 to November 2026.</p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<style>
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 16px;align-items:end}
+.ctl label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
+.ctl input,.ctl select,.add input,.add select{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--bg)}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;height:44px}
+.seg button{flex:1;border:0;background:transparent;padding:0 10px;cursor:pointer;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--band);color:#fff}
+:root[data-theme=dark] .seg button[aria-pressed=true]{background:#2b4a94}
+.td{margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:8px;font-size:14px}
+.td input{font-size:14px}
+.err{color:var(--acc);font-weight:600}
+</style>
+<main class="wrap">
+<section class="panel" aria-label="Settings">
+  <div class="ctl">
+    <label>Initial amount (R$)<input id="amt" type="number" min="0" step="100" inputmode="decimal"></label>
+    <label>Monthly contribution (R$)<input id="mon" type="number" min="0" step="50" inputmode="decimal"></label>
+    <label>Windows start from<select id="y0"></select></label>
+    <label>Windows end by<select id="y1"></select></label>
+    <label>Window length (years)<input id="win" type="number" min="0.5" max="20" step="0.5"></label>
+    <label>Show<div class="seg" id="realSeg"><button data-v="0">Nominal</button><button data-v="1">Real (−IPCA)</button></div></label>
+    <label>Income tax<div class="seg" id="netSeg"><button data-v="1">Net of IR</button><button data-v="0">Gross</button></div></label>
+    <label>Prefixado / IPCA+ rate<div class="seg" id="srcSeg"><button data-v="fixed">Rate I set</button><button data-v="hist">Tesouro history</button></div></label>
+  </div>
+  <div class="td" id="tdBox" hidden>
+    <b>Historical Tesouro Direto rates.</b> In this mode each purchase gets the rate Tesouro Direto actually offered that month, for the title whose maturity best matches the time left in the window (interpolated). Download <i>PrecoTaxaTesouroDireto.csv</i> from the <a href="https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3" target="_blank" rel="noopener">Tesouro Transparente dataset “Taxas dos Títulos Ofertados pelo Tesouro Direto”</a> and load it here. Months with no data fall back to the rate you set.
+    <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><input type="file" id="tdFile" accept=".csv,text/csv"><span id="tdStatus"></span></div>
+  </div>
+</section>
+
+<style>
+.insts{display:flex;flex-direction:column;gap:8px}
+.inst{display:grid;grid-template-columns:14px minmax(0,1.4fr) minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.sw{width:14px;height:14px;border-radius:4px}
+.inst input[type=text],.inst input[type=number]{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);width:100%}
+.pfx{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute)}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mute);min-height:44px}
+.chk input{width:20px;height:20px}
+.rm{width:44px;height:44px;border:1px solid var(--line);background:transparent;border-radius:8px;cursor:pointer;font-size:20px;line-height:1}
+.add{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:14px;align-items:end}
+.add label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.btn{height:44px;border:0;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer;padding:0 16px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.presets button{height:36px;border:1px solid var(--line);border-radius:18px;background:transparent;padding:0 12px;cursor:pointer;font-size:14px}
+@media(max-width:620px){.inst{grid-template-columns:14px minmax(0,1fr) auto;grid-template-areas:"s n r" ". p p" ". e e"}.inst .sw{grid-area:s}.inst .nm{grid-area:n}.inst .rm{grid-area:r}.inst .pfx{grid-area:p}.inst .chk{grid-area:e}}
+</style>
+<section class="panel" aria-label="Investments">
+  <h2>Investments to compare</h2>
+  <p class="sub">Edit any rate in place. Tick “IR-exempt” for LCI, LCA, CRI, CRA and debêntures incentivadas.</p>
+  <div class="insts" id="insts"></div>
+  <form class="add" id="addForm">
+    <label>Type<select id="aType"><option value="cdi">% of CDI (CDB, LCI, LC…)</option><option value="cdiplus">CDI + spread</option><option value="pre">Prefixado</option><option value="ipca">IPCA + X%</option></select></label>
+    <label id="aValL">% of CDI<input id="aVal" type="number" step="0.1" value="105"></label>
+    <label>Name (optional)<input id="aName" type="text" placeholder="e.g. CDB Banco X"></label>
+    <label class="chk" style="flex-direction:row"><input id="aEx" type="checkbox"> IR-exempt</label>
+    <button class="btn" type="submit">Add investment</button>
+  </form>
+  <div class="presets" id="presets"></div>
+</section>
+
+<style>
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 4px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:16px;height:3px;border-radius:2px;display:inline-block}
+.tip{position:absolute;pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 18px #0003;white-space:nowrap;z-index:5}
+.tip div{display:flex;gap:8px;align-items:center;justify-content:space-between}.tip i{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:4px}
+.ax{fill:var(--mute);font-size:12px}.gr{stroke:var(--line)}
+</style>
+<section class="panel">
+  <h2 id="rollTitle">Annualized return of every window</h2>
+  <p class="sub" id="rollSub"></p>
+  <div class="legend" id="legend1"></div>
+  <div class="chart" id="roll"><svg id="rollSvg" height="320" role="img" aria-label="Rolling window returns"></svg></div>
+</section>
+
+<style>
+.wbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.wbar .lab{font:700 22px/1.2 "Red Hat Display",sans-serif}
+.step{display:flex;gap:6px}.step button{width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:transparent;cursor:pointer;font-size:18px}
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px;margin-top:12px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr)}}
+td.best{color:var(--acc);font-weight:700}
+</style>
+<section class="panel">
+  <div class="wbar"><div><h2>Inspect one window</h2><div class="sub" style="margin:4px 0 0">Drag the pink band, click either chart, or use the arrows. Shift+arrow moves a year.</div></div>
+    <div style="display:flex;gap:12px;align-items:center"><span class="lab" id="wLab"></span><div class="step"><button id="prevY" aria-label="Back one year">«</button><button id="prev" aria-label="Back one month">‹</button><button id="next" aria-label="Forward one month">›</button><button id="nextY" aria-label="Forward one year">»</button></div></div></div>
+  <div class="legend"><span><i style="background:var(--s1);opacity:.5"></i>CDI, trailing 12 months</span><span><i style="background:var(--ref)"></i>IPCA, trailing 12 months</span></div>
+  <div class="chart" id="brush"><svg id="brushSvg" height="120" tabindex="0" role="slider" aria-label="Selected window"></svg></div>
+  <div class="split">
+    <div><div class="legend" id="legend2"></div><div class="chart" id="grow"><svg id="growSvg" height="300" role="img" aria-label="Value through the window"></svg></div></div>
+    <div class="scroll"><table id="wTable"></table><p class="sub" id="wNote"></p></div>
+  </div>
+</section>
+
+<style>
+.dist{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.drow{display:grid;grid-template-columns:clamp(100px,28%,190px) minmax(0,1fr) 64px;gap:12px;align-items:center;font-size:14px}
+.track{position:relative;height:26px}
+.track .mm{position:absolute;top:12px;height:2px;border-radius:1px;opacity:.55}
+.track .iq{position:absolute;top:6px;height:14px;border-radius:4px;opacity:.85}
+.track .md{position:absolute;top:2px;width:3px;height:22px;background:var(--ink);border-radius:2px}
+.track .z{position:absolute;top:0;bottom:0;width:1px;background:var(--ref)}
+.dax{position:relative;height:18px;margin-left:calc(clamp(100px,28%,190px) + 12px);margin-right:76px;font-size:12px;color:var(--mute)}
+.dax span{position:absolute;transform:translateX(-50%)}
+</style>
+<section class="panel">
+  <h2 id="distTitle">Across all windows</h2>
+  <p class="sub" id="distSub"></p>
+  <div class="dist" id="dist"></div>
+  <div class="dax" id="dax"></div>
+  <div class="scroll" style="margin-top:14px"><table id="sTable"></table></div>
+</section>
+
+<style>
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:22px;align-items:start}
+@media(max-width:900px){.pgrid{grid-template-columns:minmax(0,1fr)}}
+.sl{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute);margin-bottom:12px}
+.sl div{display:flex;justify-content:space-between}.sl b{color:var(--ink)}
+.sl input{width:100%;height:32px;accent-color:var(--acc)}
+.fcg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px;font-size:13px;color:var(--mute)}
+.fcg label{display:flex;flex-direction:column;gap:2px}.fcg input{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--bg);width:100%}
+.pbar{display:grid;grid-template-columns:clamp(100px,28%,190px) minmax(0,1fr) minmax(120px,auto);gap:12px;align-items:center;font-size:14px;padding:4px 0}
+.pbar .tr{position:relative;height:22px}.pbar .tr span{position:absolute;top:3px;height:16px;border-radius:4px}.pbar .tr i{position:absolute;top:0;bottom:0;width:1px;background:var(--ref)}
+.pbar .v{text-align:right;white-space:nowrap}.pbar .v small{color:var(--mute);margin-left:6px}
+.be{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.be li{padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:10px;margin-left:6px;background:var(--line)}
+.tag.up{background:var(--acc);color:#fff}
+.be summary{cursor:pointer;list-style:none;display:block}.be summary::-webkit-details-marker{display:none}
+.be summary::before{content:'▸';display:inline-block;width:16px;color:var(--mute);transition:transform .15s}.be details[open] summary::before{transform:rotate(90deg)}
+.hb{margin:10px 0 6px;font-size:14px;max-width:720px}.hb p{margin:4px 0}
+.hbh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}.hb .big{font:600 26px/1 'Red Hat Display',sans-serif}
+.chip{font-size:12px;padding:2px 9px;border-radius:10px;background:var(--line);color:var(--ink)}
+.kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:5px 18px;margin:4px 0 12px}.kv dt{color:var(--mute)}.kv dd{margin:0}
+.hbw{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px;color:var(--mute);padding-top:8px;border-top:1px solid var(--line)}.hbw b{color:var(--ink);font-weight:600}
+@media(max-width:520px){.kv{grid-template-columns:minmax(0,1fr)}.kv dd{margin-bottom:6px}}
+.hstrip{position:relative;height:34px;margin:24px 0 28px}.hstrip .rg{position:absolute;top:15px;height:2px;background:var(--ref)}.hstrip .iq{position:absolute;top:9px;height:14px;border-radius:4px;background:var(--ref);opacity:.45}
+.hstrip .mk{position:absolute;top:0;width:2px;height:32px}.hstrip .mk b{position:absolute;top:34px;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap}
+.hstrip .bp{background:var(--acc)}.hstrip .bp b{color:var(--acc)}.hstrip .sc{background:var(--ink)}
+.be li.bew{border:0;padding:0}
+.dsk{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px;color:var(--mute)}
+.dsk .k{position:static;display:inline-block;transform:none;vertical-align:-2px;margin-right:4px}
+.dsg{margin-top:14px}.dsh{font-size:13px;color:var(--mute);margin-bottom:2px}
+.ds summary{display:grid;grid-template-columns:clamp(150px,36%,300px) minmax(0,1fr) 130px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);cursor:pointer;list-style:none}
+.ds summary::-webkit-details-marker{display:none}.ds summary::before{content:none}
+.ds summary:hover{background:color-mix(in srgb,var(--line) 35%,transparent)}
+.dl{font-size:14px}.dl i{font-style:normal;color:var(--mute)}.dl small{display:block;color:var(--mute);font-size:12px}
+.dt{position:relative;height:20px}.dt::before{content:'';position:absolute;left:0;right:0;top:9px;height:2px;background:var(--line)}
+.dt .seg{position:absolute;top:9px;height:2px;background:var(--ref);opacity:.7}
+.be0,.fc{position:absolute;top:3px;width:14px;height:14px;border-radius:50%;transform:translateX(-50%)}
+.be0{border:2px solid var(--acc);background:var(--panel)}.fc{background:var(--s1)}
+.dw{font-size:13px;color:var(--mute);text-align:right}
+.dax2{position:relative;height:18px;margin:2px 142px 0 calc(clamp(150px,36%,300px) + 12px);font-size:12px;color:var(--mute)}.dax2 span{position:absolute;transform:translateX(-50%)}
+@media(max-width:620px){.ds summary{grid-template-columns:minmax(0,1fr) 90px}.ds .dt{grid-column:1/-1;grid-row:2}.dax2{margin:2px 0 0}}
+.pir{display:grid;grid-template-columns:clamp(140px,30%,240px) repeat(var(--cols),minmax(0,1fr));gap:6px 18px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.pir.hd,.pir.ft{border:0;padding:2px 0;font-size:12px;color:var(--mute)}
+.pin{font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}.pin i{width:10px;height:10px;border-radius:3px;display:inline-block}.pin small{flex-basis:100%;color:var(--mute);font-size:12px;padding-left:16px}
+.pt{position:relative;height:24px;margin:0 8px}.pt::before{content:'';position:absolute;left:0;right:0;top:11px;height:2px;background:var(--line)}
+.fcm{position:absolute;top:1px;width:2px;height:22px;background:var(--ink);transform:translateX(-1px);opacity:.7}
+.ring{position:absolute;top:4px;width:16px;height:16px;padding:0;border-radius:50%;border:3px solid;background:var(--panel);transform:translateX(-50%);cursor:pointer}
+.ring::after{content:'';position:absolute;inset:-12px}.ring.win{background:currentColor}.ring.on{box-shadow:0 0 0 4px var(--line)}
+.ptk{position:relative;height:16px;margin:0 8px}.ptk span{position:absolute;transform:translateX(-50%)}
+.pih:not(:empty){padding:4px 0 10px;border-bottom:1px solid var(--line)}
+@media(max-width:620px){.pir{grid-template-columns:repeat(var(--cols),minmax(0,1fr))}.pin{grid-column:1/-1}.pir.hd>span:first-child,.pir.ft>span:first-child{display:none}}
+.pgrid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:26px;margin-top:8px}@media(max-width:900px){.pgrid2{grid-template-columns:minmax(0,1fr)}}
+.spsel select{height:40px;border:1px solid var(--line);border-radius:8px;padding:0 6px;background:var(--bg);max-width:42%;font-size:14px;color:var(--ink)}
+#spWrap .pgrid2{grid-template-columns:minmax(0,1fr);gap:14px}
+#rkT{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:640px){#rkT{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.meth h4{font:600 17px/1.3 'Red Hat Display',sans-serif;margin:22px 0 4px}.meth h5{font:600 15px/1.3 'Red Hat Display',sans-serif;margin:14px 0 2px;color:var(--ink)}.meth p,.meth li{max-width:76ch}.meth .eq{text-align:center;font-size:17px;margin:10px 0}.meth .refs{font-size:14px;color:var(--mute)}.meth table{max-width:640px;margin:6px 0 10px}.meth td{white-space:normal}
+.wst{display:flex;height:30px;border-radius:6px;overflow:hidden;gap:2px}.wst span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:600;min-width:0;overflow:hidden;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tiles div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.tiles b{display:block;font:600 20px/1.2 'Red Hat Display',sans-serif}.tiles span{font-size:12px;color:var(--mute)}
+.mcr{display:grid;grid-template-columns:clamp(100px,28%,190px) minmax(0,1fr) 140px;gap:12px;align-items:center;font-size:14px;padding:3px 0}.mcr .v{text-align:right;font-size:13px;color:var(--mute)}.mcr .v b{color:var(--ink)}.mcr.mix{font-weight:600}
+.bec{margin-top:16px}.bec .chart svg{touch-action:pan-y}.bx{fill:var(--panel);stroke:var(--acc);stroke-width:2;cursor:pointer}.bx:hover,.bx.on{fill:var(--acc)}
+.nl{margin-top:18px}.nlh{font-size:13px;color:var(--mute);margin-bottom:8px}
+.nlt{position:relative;margin:0 14px}
+.ax0{position:absolute;left:0;right:0;height:2px;background:var(--line)}
+.fcl{position:absolute;top:0;width:2px;background:var(--s1);transform:translateX(-1px)}
+.fct{position:absolute;transform:translateX(-50%);font-size:12px;color:var(--s1);white-space:nowrap;font-weight:600}
+.stem{position:absolute;width:1px;background:var(--acc);opacity:.45}
+.nb{position:absolute;transform:translateX(-50%);width:22px;height:22px;padding:0;border-radius:50%;border:2px solid var(--acc);background:var(--panel);color:var(--acc);font:600 11px/18px 'Red Hat Text',sans-serif;cursor:pointer;text-align:center}
+.nb.s{position:static;transform:none;display:inline-block;cursor:inherit}
+.dax3{position:relative;height:18px;margin:0 14px 6px;font-size:12px;color:var(--mute)}.dax3 span{position:absolute;transform:translateX(-50%)}
+.nl .ds summary{grid-template-columns:24px minmax(0,1fr) auto}
+</style>
+<section class="panel" id="projSec">
+  <h2 id="projTitle">From today: what the forecast says</h2>
+  <p class="sub" id="projSub"></p>
+  <div class="pgrid">
+    <div>
+      <label class="sl" for="pcs"><div><span>CDI vs forecast</span><b id="pcsV"></b></div><input type="range" id="pcs" min="-6" max="6" step="0.25"></label>
+      <label class="sl" for="pis"><div><span>Inflation vs forecast</span><b id="pisV"></b></div><input type="range" id="pis" min="-3" max="6" step="0.25"></label>
+      <details><summary style="font-size:14px"><b>Forecast inputs</b> <span style="color:var(--mute)">Focus survey, 7 Dec 2026</span></summary>
+        <div class="fcg">
+          <label>Selic now<input id="fsel" type="number" step="0.25"></label>
+          <label>Selic end 2027<input id="fs0" type="number" step="0.25"></label>
+          <label>Selic end 2028<input id="fs1" type="number" step="0.25"></label>
+          <label>Selic end 2029<input id="fs2" type="number" step="0.25"></label>
+          <span></span>
+          <label>IPCA 2027<input id="fi0" type="number" step="0.05"></label>
+          <label>IPCA 2028<input id="fi1" type="number" step="0.05"></label>
+          <label>IPCA 2029<input id="fi2" type="number" step="0.05"></label>
+        </div>
+        <p class="sub" style="margin-top:8px">Later years repeat 2029. Selic moves in a straight line to each year-end value; CDI is taken as Selic minus 0,10 pp. <button type="button" id="fcReset" style="border:1px solid var(--line);border-radius:18px;background:transparent;height:36px;padding:0 12px;cursor:pointer;font-size:14px">Reset to Focus</button></p>
+      </details>
+    </div>
+    <div><div class="legend"><span><i style="background:var(--s1)"></i>CDI assumed</span><span><i style="background:var(--ref)"></i>IPCA assumed</span></div><div class="chart" id="proj"><svg id="projSvg" height="190" role="img" aria-label="Assumed CDI and IPCA path"></svg></div></div>
+  </div>
+  <div id="pbars" style="margin-top:14px"></div>
+  <h2 style="font-size:18px;margin-top:18px">Break-even points</h2>
+  <p class="sub">The average CDI or inflation at which two investments tie, with the other assumption held where the sliders put it.</p>
+  <ul class="be" id="pbe"></ul>
+  <div id="spWrap">
+  <h2 style="font-size:18px;margin-top:26px">Risk: simulated outcomes and the best mixes</h2>
+  <p class="sub" id="mcSub"></p>
+  <div class="pgrid2">
+    <div><div class="dsh">Outcomes along the efficient frontier, from lowest risk to highest expected value</div><div class="legend" style="margin:4px 0"><span><i style="background:var(--ink);opacity:.12;height:10px"></i>5% to 95% of paths</span><span><i style="background:var(--ink);opacity:.3;height:10px"></i>middle half</span><span><i style="background:var(--acc)"></i>selected</span><span><i style="background:var(--ink)"></i>median</span></div><div class="chart" id="fr"><svg id="frS" height="320" role="img" aria-label="Efficient frontier of expected final value against risk"></svg></div>
+      <label class="sl" for="rkS" style="margin-top:10px"><div><span>← lower risk</span><b id="rkV"></b><span>higher expected value →</span></div><input type="range" id="rkS" min="0" max="10" step="1"></label></div>
+    <div><div class="dsh">The mix at that point</div><div class="wst" id="rkW"></div><div class="legend" id="rkL" style="margin:6px 0 10px"></div><div class="tiles" id="rkT"></div></div>
+  </div>
+  <div class="dsh" style="margin-top:20px">Range of simulated outcomes. Thin line: 5% to 95% of paths. Bar: middle half. Tick: median.</div>
+  <div id="mcD"></div><div class="dax" id="mcX" style="margin-right:150px"></div>
+  <p class="sub" id="mcNote" style="margin-top:10px"></p>
+  </div>
+</section>
+
+<section class="panel" style="font-size:15px">
+  <details><summary><b>How the numbers are calculated</b></summary>
+  <ul>
+    <li>Each window starts on the first day of a month. The initial amount is invested then; the monthly contribution is invested at the start of every following month in the window. Everything is redeemed at the end of the window’s last month.</li>
+    <li>% of CDI: each month earns CDI × the percentage. CDI + spread: monthly CDI compounded with the spread. IPCA + X%: monthly IPCA compounded with X. Prefixado: the fixed rate, compounded monthly. All are held to the end of the window; no mark-to-market, no early-redemption losses, no IOF, custody or FGC limits.</li>
+    <li>Income tax follows the regressive table per contribution: 22.5% up to 6 months held, 20% up to 12, 17.5% up to 24, 15% after. Exempt investments pay none.</li>
+    <li>Annualized return is the money-weighted rate (IRR) of the cash flows, so it stays comparable with monthly contributions. Real figures deflate every cash flow by cumulative IPCA to start-of-window reais.</li>
+    <li>“Tesouro history” uses the morning buy rate (Taxa Compra Manhã) on the first trading day of the month, from Tesouro Prefixado and Tesouro IPCA+ titles (with and without semiannual coupons), interpolated by years to maturity. It begins in the early 2000s; earlier months use your fixed rate.</li>
+    <li>IPCA uses the month the inflation occurred (the real NTN-B accrual lags this slightly).</li>
+    <li>“From today” starts in January 2027. Selic moves in a straight line from its current level to each year-end median of the Central Bank’s Focus survey (7 Dec 2026: 13,00% end 2027, 11,00% end 2028, 10,50% end 2029, then flat); CDI is Selic minus 0,10 pp. IPCA follows the Focus annual medians (5,32% in 2027, 4,02% in 2028, 4,00% in 2029, then flat). The sliders shift every month of the path by the same amount. Same tax and contribution rules as the backtest.</li>
+  </ul></details>
+  <details style="margin-top:8px"><summary><b>Data used: CDI and IPCA by year</b></summary>
+  <p class="sub">Monthly values from numerando.com.br tables (CDI: B3/Cetip; IPCA: IBGE via BCB series 433), retrieved December 2026. December 2026 CDI is partial and excluded; data ends November 2026.</p>
+  <div class="scroll"><table id="dataTable"></table></div></details>
+  <details style="margin-top:8px" class="meth"><summary><b>Risk optimisation methodology</b></summary>
+  <h4>Abstract</h4>
+  <p>We choose how to split an amount across fixed-income products held to maturity, when the only uncertainty is the future path of CDI and IPCA. We fit a first-order vector autoregression (VAR) to monthly CDI and IPCA, use it to simulate deviations around the Central Bank’s Focus forecast, value every product exactly on every simulated path, and compute the mean-variance efficient frontier of allocations from the simulated final values. Each point on the frontier is then described by its full simulated distribution, and a default allocation is chosen as the one with the highest 5th-percentile outcome.</p>
+  <h4>1. Introduction</h4>
+  <p>Choosing between Brazilian fixed-income products (CDBs at a percentage of CDI, prefixados, IPCA-linked titles, tax-exempt LCI and LCA) is a bet on two macroeconomic rates: the interbank rate (CDI) and inflation (IPCA). Historical backtests show how each product would have done in past windows, but the decision is forward-looking and the past windows started from different rates. A point forecast, such as the Focus survey, tells us the most likely path but not how far reality may stray from it, nor how the products’ outcomes move together.</p>
+  <p>This note combines the two: the forecast supplies the expected path, and a simple time-series model fitted to history supplies realistic deviations around it. Valuing every product on many simulated paths gives a full distribution of outcomes for any allocation, from which we derive the mean-variance efficient frontier and a downside-aware default choice. All steps run in this page and are fully reproducible.</p>
+  <h4>2. Data</h4>
+  <p>Monthly CDI and IPCA rates (% per month) from January 2000 to November 2026, as listed in “Data used”. The model is estimated on the period selected at the top of the page (“Windows start from” to “Windows end by”); if that period holds fewer than 24 months, the full sample is used. The expected path uses the Focus survey medians of 7 December 2026 (section 3.2).</p>
+  <h4>3. Methodology</h4>
+  <h5>3.1 Problem formulation</h5>
+  <p>An investor places an initial amount <i>A</i> and, optionally, a monthly contribution <i>C</i> across <i>n</i> products (the investments listed above), for a horizon of <i>L</i> months (the window length). Every product is held to maturity and is assumed free of credit loss (within FGC limits), so there is no market-price or default risk. The final value of each product depends only on the monthly paths of CDI and IPCA. The decision variable is the weight vector <i>x</i> = (<i>x</i><sub>1</sub>, …, <i>x</i><sub>n</sub>), with <i>x</i><sub>i</sub> ≥ 0 and ∑<i>x</i><sub>i</sub> = 1, applied to both the initial amount and the contributions.</p>
+  <p><b>Notation.</b> Table A lists every symbol, its units and where its value comes from: an input you set on this page, the data, an estimate, or a design choice. Table B lists the fixed constants and why they take their values. Note that Σ (bold sigma) is a covariance matrix, while ∑ is a sum.</p>
+  <div class="scroll"><table><thead><tr><th>Table A. Symbol</th><th>Meaning</th><th>Units</th><th>Source</th></tr></thead><tbody>
+   <tr><td><i>A</i></td><td>Initial amount invested</td><td>R$</td><td>Input: “Initial amount”</td></tr>
+   <tr><td><i>C</i></td><td>Monthly contribution</td><td>R$</td><td>Input: “Monthly contribution”</td></tr>
+   <tr><td><i>L</i></td><td>Horizon</td><td>months</td><td>Input: window length × 12</td></tr>
+   <tr><td><i>n</i></td><td>Number of products</td><td>count</td><td>Input: the investments listed</td></tr>
+   <tr><td><i>x</i><sub>i</sub></td><td>Share of money in product <i>i</i></td><td>fraction</td><td>Output of the optimiser (3.7)</td></tr>
+   <tr><td><i>p</i>, <i>s</i>, <i>X</i>, <i>r</i></td><td>Product rates: % of CDI, CDI spread, real rate over IPCA, prefixed rate</td><td>% or % a year</td><td>Input: each investment’s rate</td></tr>
+   <tr><td><i>c</i><sub>t</sub>, <i>π</i><sub>t</sub></td><td>CDI and IPCA in month <i>t</i></td><td>decimal per month</td><td>Data (estimation) or simulated (3.4)</td></tr>
+   <tr><td><i>y</i><sub>t</sub></td><td>The pair (<i>c</i><sub>t</sub>, <i>π</i><sub>t</sub>)</td><td>decimal per month</td><td>As above</td></tr>
+   <tr><td><i>c̄</i><sub>t</sub>, <i>π̄</i><sub>t</sub></td><td>Expected CDI and IPCA in month <i>t</i></td><td>decimal per month</td><td>Focus medians plus slider shifts (3.2)</td></tr>
+   <tr><td><i>a</i></td><td>VAR intercept</td><td>decimal per month</td><td>Estimated by OLS; not used in simulation</td></tr>
+   <tr><td>Φ</td><td>VAR transition matrix: persistence and cross-effects</td><td>none</td><td>Estimated by OLS (Table 1)</td></tr>
+   <tr><td><i>ε</i><sub>t</sub>, <i>ε̂</i><sub>t</sub></td><td>Shock in month <i>t</i>, and its fitted value (residual)</td><td>decimal per month</td><td>Estimated</td></tr>
+   <tr><td><i>T</i></td><td>Number of fitted residuals</td><td>count</td><td>Estimation period length minus one month</td></tr>
+   <tr><td><i>d</i><sub>t</sub></td><td>Deviation of simulated rates from the expected path</td><td>decimal per month</td><td>Simulated (3.4)</td></tr>
+   <tr><td><i>ε</i>*<sub>t</sub></td><td>Shock used in a simulated month</td><td>decimal per month</td><td>Drawn from the residuals</td></tr>
+   <tr><td><i>M</i></td><td>Number of simulated paths</td><td>count</td><td>Design choice (Table B)</td></tr>
+   <tr><td><i>z</i><sub>k</sub>, <i>u</i></td><td>Random-number generator state and uniform draw in [0, 1)</td><td>none</td><td>Generator (3.4)</td></tr>
+   <tr><td><i>V</i><sub>i</sub><sup>(m)</sup></td><td>Final value of product <i>i</i> on path <i>m</i>, after tax</td><td>R$ (nominal or today’s)</td><td>Computed (3.5)</td></tr>
+   <tr><td><i>μ</i>, Σ</td><td>Mean vector and covariance matrix of final values</td><td>R$ and R$²</td><td>Estimated from the simulation (3.6)</td></tr>
+   <tr><td><i>λ</i></td><td>Risk aversion: penalty per unit of variance</td><td>none (after scaling)</td><td>Grid, design choice (3.7)</td></tr>
+   <tr><td><i>κ</i></td><td>Scale factor, the typical product standard deviation</td><td>R$</td><td>√(tr Σ / <i>n</i>)</td></tr>
+   <tr><td><i>η</i>, P</td><td>Step size and projection onto valid weights</td><td>none</td><td>Solver (3.7)</td></tr>
+   <tr><td><i>q</i></td><td>Quantile level</td><td>fraction</td><td>5%, 25%, 50%, 75%, 95% (3.8)</td></tr>
+  </tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>Table B. Constant</th><th>Value</th><th>Why</th></tr></thead><tbody>
+   <tr><td>Gap between Selic and CDI</td><td>0,10 pp a year</td><td>Typical difference between the Selic target and the effective CDI in recent years; an approximation</td></tr>
+   <tr><td>Focus inputs</td><td>Selic 13,75% now; 13,00%, 11,00%, 10,50% at the end of 2027, 2028, 2029. IPCA 5,32%, 4,02%, 4,00%</td><td>Central Bank Focus survey medians of 7 December 2026; editable</td></tr>
+   <tr><td>Income-tax brackets</td><td>22,5%, 20%, 17,5%, 15%</td><td>Brazil’s regressive table for fixed income, by days held (up to 180, 360, 720, more)</td></tr>
+   <tr><td>Minimum estimation sample</td><td>24 months</td><td>Enough observations for the six VAR coefficients; shorter periods fall back to the full sample</td></tr>
+   <tr><td>Rate floors</td><td>CDI ≥ 0; IPCA ≥ −2% a month</td><td>Rule out negative CDI and implausible deflation; they rarely bind</td></tr>
+   <tr><td>Paths <i>M</i></td><td>2.000</td><td>About 100 paths fall in the worst 5%, enough for a stable 5% quantile, while staying fast in a browser</td></tr>
+   <tr><td>Seed <i>z</i><sub>0</sub></td><td>20261219</td><td>Arbitrary (the date of this analysis); fixed so results are reproducible</td></tr>
+   <tr><td>Risk-aversion grid</td><td><i>λ</i> from 10<sup>−2</sup> to 10<sup>4,6</sup>, 45 values</td><td>Spans from near maximum expected value to near minimum risk</td></tr>
+   <tr><td>Solver iterations</td><td>400</td><td>Enough to converge for lists of up to about ten products</td></tr>
+   <tr><td>Default quantile</td><td>5%</td><td>Conventional level for a “bad but plausible” outcome (as in Value at Risk)</td></tr>
+  </tbody></table></div>
+  <h5>3.2 Expected (central) path</h5>
+  <p>The expected path comes from the Focus survey of 7 December 2026, editable under “Forecast inputs”. Selic moves linearly, month by month, from its current level to each year-end median and stays flat after the last year given. Annual CDI is Selic minus 0,10 pp. Annual IPCA is the median for each calendar year. The sliders add a constant shift to every month’s annual rate. Annual rates <i>r</i> are converted to monthly rates as (1 + <i>r</i>)<sup>1/12</sup> − 1. We call the resulting monthly central paths <i>c̄</i><sub>t</sub> and <i>π̄</i><sub>t</sub>.</p>
+  <h5>3.3 Stochastic model for CDI and IPCA</h5>
+  <p>Let <i>y</i><sub>t</sub> = (<i>c</i><sub>t</sub>, <i>π</i><sub>t</sub>) be monthly CDI and IPCA, as decimals. We fit a VAR(1) (Sims, 1980):</p>
+  <p class="eq"><i>y</i><sub>t</sub> = <i>a</i> + Φ <i>y</i><sub>t−1</sub> + <i>ε</i><sub>t</sub></p>
+  <p>with intercept <i>a</i> (2 × 1), transition matrix Φ (2 × 2) and shocks <i>ε</i><sub>t</sub>. Each equation is estimated by ordinary least squares on regressors (1, <i>c</i><sub>t−1</sub>, <i>π</i><sub>t−1</sub>). The fitted residual pairs <i>ε̂</i><sub>t</sub> are kept. Φ describes persistence (diagonal) and how one rate feeds into the other (off-diagonal); the residuals describe the size, shape and same-month correlation of shocks.</p>
+  <h5>3.4 Scenario generation</h5>
+  <p>The VAR is used only for its dynamics and shocks; the level comes from the Focus path. For each simulated path we start from a zero deviation <i>d</i><sub>0</sub> = 0 and iterate</p>
+  <p class="eq"><i>d</i><sub>t</sub> = Φ <i>d</i><sub>t−1</sub> + <i>ε</i>*<sub>t</sub>, &nbsp; <i>t</i> = 1, …, <i>L</i></p>
+  <p>where each <i>ε</i>*<sub>t</sub> is a residual pair drawn uniformly, with replacement, from the fitted residuals (a residual bootstrap; Efron, 1979). Drawing the CDI and IPCA residuals of the same historical month together keeps their contemporaneous correlation and their empirical tails. Simulated rates are <i>c</i><sub>t</sub> = max(<i>c̄</i><sub>t</sub> + <i>d</i><sub>c,t</sub>, 0) and <i>π</i><sub>t</sub> = max(<i>π̄</i><sub>t</sub> + <i>d</i><sub>π,t</sub>, −0,02). Because deviations start at zero and the shocks have mean zero, the average simulated path stays close to the Focus path. We draw <i>M</i> = 2.000 paths.</p>
+  <p>Random numbers come from a linear congruential generator <i>z</i><sub>k+1</sub> = (1664525 <i>z</i><sub>k</sub> + 1013904223) mod 2<sup>32</sup> (constants from Press et al., 2007), seed <i>z</i><sub>0</sub> = 20261219, with <i>u</i> = <i>z</i>/2<sup>32</sup> and residual index ⌊<i>u</i> · <i>T</i>⌋, where <i>T</i> is the number of residuals. The seed is fixed, so results are reproducible and do not change between redraws.</p>
+  <h5>3.5 Valuation of each product on each path</h5>
+  <p>On every path <i>m</i> and for every product <i>i</i>, the final value <i>V</i><sub>i</sub><sup>(m)</sup> is computed with the same engine as the rest of the dashboard. Contributions are invested at the start of each month: <i>A</i> in month 0 and <i>C</i> in months 1 to <i>L</i> − 1. Each month, % of CDI grows by 1 + <i>p</i>·<i>c</i><sub>t</sub>; CDI + spread by (1 + <i>c</i><sub>t</sub>)(1 + <i>s</i>)<sup>1/12</sup>; IPCA + <i>X</i> by (1 + <i>π</i><sub>t</sub>)(1 + <i>X</i>)<sup>1/12</sup>; prefixado by (1 + <i>r</i>)<sup>1/12</sup>. Income tax is charged per contribution on its positive gain at redemption, at 22,5% if held up to 6 months, 20% up to 12, 17,5% up to 24 and 15% beyond; exempt products pay none (or all products when “Gross” is chosen). In “Real” mode the final value is divided by the path’s cumulative IPCA, ∏(1 + <i>π</i><sub>t</sub>).</p>
+  <h5>3.6 Portfolio statistics</h5>
+  <p>Tax is charged per product and per contribution, so the final value of a mix is linear in the weights: <i>V</i><sub>p</sub><sup>(m)</sup> = ∑<sub>i</sub> <i>x</i><sub>i</sub> <i>V</i><sub>i</sub><sup>(m)</sup>. From the <i>M</i> × <i>n</i> table of simulated final values we estimate the mean vector <i>μ</i> and the covariance matrix Σ (divisor <i>M</i> − 1). A mix then has expected value <i>x</i><sup>⊤</sup><i>μ</i> and risk (standard deviation) √(<i>x</i><sup>⊤</sup>Σ<i>x</i>).</p>
+  <h5>3.7 Optimisation</h5>
+  <p>The efficient frontier (Markowitz, 1952) is traced by solving, for a grid of risk-aversion values <i>λ</i> = 10<sup>−2 + 0,15k</sup>, <i>k</i> = 0, …, 44:</p>
+  <p class="eq">maximise &nbsp;<i>x</i><sup>⊤</sup><i>μ</i> − (<i>λ</i>/2) <i>x</i><sup>⊤</sup>Σ<i>x</i> &nbsp; subject to <i>x</i><sub>i</sub> ≥ 0, ∑<i>x</i><sub>i</sub> = 1.</p>
+  <p>Before solving, <i>μ</i> and Σ are divided by <i>κ</i> and <i>κ</i><sup>2</sup>, where <i>κ</i> = √(tr Σ / <i>n</i>) is the typical product standard deviation, so that <i>λ</i> is scale-free. Each problem is solved by projected gradient ascent: start from equal weights, take 400 steps <i>x</i> ← P(<i>x</i> + <i>η</i>(<i>μ</i> − <i>λ</i>Σ<i>x</i>)) with step <i>η</i> = 1/(<i>λ</i> tr Σ + 1), where P is the Euclidean projection onto the simplex (sort-and-threshold algorithm; Duchi et al., 2008). The all-in corner of the product with the highest mean is added. Solutions are sorted by risk and only those with strictly increasing expected value are kept; this is the efficient frontier shown in the band chart.</p>
+  <h5>3.8 Reported quantities and default choice</h5>
+  <p>For every frontier point the <i>M</i> simulated portfolio values are sorted, and empirical quantiles are read at rank round(<i>q</i>(<i>M</i> − 1)) for <i>q</i> = 5%, 25%, 50%, 75% and 95% (the band and the bad and best cases). “Chance of beating 100% of CDI” is the share of paths on which the mix ends above a taxed CDB at 100% of CDI valued on the same path. “Top in” is the share of paths on which a product has the highest final value among those listed. The default point is the frontier mix with the highest 5% quantile.</p>
+  <h4>4. Results</h4>
+  <p>The values below are recomputed live for the current settings (period, forecast, sliders, investments, amount, tax and Nominal/Real).</p>
+  <div id="methRes"></div>
+  <h4>5. Discussion: assumptions and limitations</h4>
+  <ul>
+   <li><b>One lag.</b> A VAR(1) sees only last month. The Central Bank reacts to inflation over many months and to expectations, so the model probably understates how strongly CDI follows inflation over a 3-year horizon.</li>
+   <li><b>Stationary dynamics.</b> Φ and the residuals are taken as constant over the estimation period. Regime changes (fiscal, monetary framework) are not modelled, and results depend on the period chosen.</li>
+   <li><b>Shocks from history only.</b> The bootstrap can only replay shocks seen in the estimation period; larger or new kinds of shocks cannot occur.</li>
+   <li><b>Small effective sample.</b> Monthly residuals are many, but independent 3-year outcomes are few (about one per 3 years of data). Parameter uncertainty is not propagated into the bands.</li>
+   <li><b>Mean-variance criterion.</b> Variance penalises upside and downside alike; the band chart and the 5% quantile are reported so the downside can be judged directly.</li>
+   <li><b>Product simplifications.</b> Every product runs exactly <i>L</i> months; actual maturities, reinvestment, liquidity, IOF, custody fees, issuer limits and FGC caps are ignored, and IPCA accrues in the month it occurs (no lag).</li>
+  </ul>
+  <h4>6. Reproducibility</h4>
+  <p>To reproduce a result, record: the CDI and IPCA series (“Data used”); the estimation period; the Focus inputs and slider shifts; window length <i>L</i>; <i>A</i> and <i>C</i>; tax and Nominal/Real settings; each product’s type, rate and exemption; <i>M</i> = 2.000; the generator and seed above; the <i>λ</i> grid, 400 iterations and step rule; and the quantile rule. All code runs in this page’s source, in the functions <code>ppath</code> (central path), <code>pwin</code> (valuation) and <code>drawRisk</code> (estimation, simulation and optimisation).</p>
+  <h4>References</h4>
+  <p class="refs">Duchi, J., Shalev-Shwartz, S., Singer, Y. and Chandra, T. (2008). Efficient projections onto the ℓ<sub>1</sub>-ball for learning in high dimensions. <i>ICML</i>.<br>Efron, B. (1979). Bootstrap methods: another look at the jackknife. <i>Annals of Statistics</i>, 7(1).<br>Markowitz, H. (1952). Portfolio selection. <i>Journal of Finance</i>, 7(1).<br>Press, W. H., Teukolsky, S. A., Vetterling, W. T. and Flannery, B. P. (2007). <i>Numerical Recipes</i>, 3rd ed. Cambridge University Press.<br>Sims, C. A. (1980). Macroeconomics and reality. <i>Econometrica</i>, 48(1).</p>
+  </details>
+</section>
+</main>
+<div style="height:24px"></div>
+
+<script>
+{
+const CDI_S=`1.44 1.44 1.44 1.28 1.49 1.39 1.30 1.40 1.22 1.28 1.22 1.19
+1.26 1.01 1.25 1.18 1.33 1.27 1.50 1.60 1.32 1.53 1.39 1.39
+1.53 1.25 1.37 1.48 1.40 1.31 1.53 1.45 1.38 1.64 1.53 1.73
+1.97 1.83 1.77 1.87 1.96 1.85 2.08 1.76 1.67 1.63 1.34 1.37
+1.26 1.08 1.37 1.17 1.22 1.22 1.28 1.29 1.24 1.21 1.25 1.48
+1.38 1.22 1.52 1.41 1.50 1.58 1.51 1.65 1.50 1.40 1.38 1.47
+1.43 1.14 1.42 1.08 1.28 1.18 1.17 1.25 1.05 1.09 1.02 0.98
+1.08 0.87 1.05 0.94 1.02 0.90 0.97 0.99 0.80 0.92 0.84 0.84
+0.92 0.80 0.84 0.90 0.87 0.95 1.06 1.01 1.10 1.17 1.00 1.11
+1.04 0.85 0.97 0.84 0.77 0.75 0.78 0.69 0.69 0.69 0.66 0.72
+0.66 0.59 0.76 0.66 0.75 0.79 0.86 0.89 0.84 0.81 0.81 0.93
+0.86 0.84 0.92 0.84 0.99 0.95 0.97 1.07 0.94 0.88 0.86 0.90
+0.89 0.74 0.81 0.70 0.73 0.64 0.68 0.69 0.54 0.61 0.54 0.53
+0.59 0.48 0.54 0.60 0.58 0.59 0.71 0.70 0.70 0.80 0.71 0.78
+0.84 0.78 0.76 0.82 0.86 0.82 0.94 0.86 0.90 0.94 0.84 0.96
+0.93 0.82 1.04 0.95 0.98 1.07 1.18 1.11 1.11 1.11 1.06 1.16
+1.05 1.00 1.16 1.05 1.11 1.16 1.11 1.21 1.11 1.05 1.04 1.12
+1.08 0.86 1.05 0.79 0.93 0.81 0.80 0.80 0.64 0.64 0.57 0.54
+0.58 0.46 0.53 0.52 0.52 0.52 0.54 0.57 0.47 0.54 0.49 0.49
+0.54 0.49 0.47 0.52 0.54 0.47 0.57 0.50 0.46 0.48 0.38 0.37
+0.38 0.29 0.34 0.28 0.24 0.21 0.19 0.16 0.16 0.16 0.15 0.16
+0.15 0.13 0.20 0.21 0.27 0.31 0.36 0.43 0.44 0.49 0.59 0.77
+0.73 0.76 0.93 0.83 1.03 1.02 1.03 1.17 1.07 1.02 1.02 1.12
+1.12 0.92 1.17 0.92 1.12 1.07 1.07 1.14 0.97 1.00 0.92 0.89
+0.97 0.80 0.83 0.89 0.83 0.79 0.91 0.87 0.84 0.93 0.79 0.93
+1.01 0.99 0.96 1.06 1.14 1.10 1.28 1.16 1.22 1.28 1.05 1.22
+1.16 1.00 1.21 1.09 1.07 1.12 1.22 1.09 1.08 1.07 0.97`;
+const IPCA_S=`0.62 0.13 0.22 0.42 0.01 0.23 1.61 1.31 0.23 0.14 0.32 0.59
+0.57 0.46 0.38 0.58 0.41 0.52 1.33 0.70 0.28 0.83 0.71 0.65
+0.52 0.36 0.60 0.80 0.21 0.42 1.19 0.65 0.72 1.31 3.02 2.10
+2.25 1.57 1.23 0.97 0.61 -0.15 0.20 0.34 0.78 0.29 0.34 0.52
+0.76 0.61 0.47 0.37 0.51 0.71 0.91 0.69 0.33 0.44 0.69 0.86
+0.58 0.59 0.61 0.87 0.49 -0.02 0.25 0.17 0.35 0.75 0.55 0.36
+0.59 0.41 0.43 0.21 0.10 -0.21 0.19 0.05 0.21 0.33 0.31 0.48
+0.44 0.44 0.37 0.25 0.28 0.28 0.24 0.47 0.18 0.30 0.38 0.74
+0.54 0.49 0.48 0.55 0.79 0.74 0.53 0.28 0.26 0.45 0.36 0.28
+0.48 0.55 0.20 0.48 0.47 0.36 0.24 0.15 0.24 0.28 0.41 0.37
+0.75 0.78 0.52 0.57 0.43 0.00 0.01 0.04 0.45 0.75 0.83 0.63
+0.83 0.80 0.79 0.77 0.47 0.15 0.16 0.37 0.53 0.43 0.52 0.50
+0.56 0.45 0.21 0.64 0.36 0.08 0.43 0.41 0.57 0.59 0.60 0.79
+0.86 0.60 0.47 0.55 0.37 0.26 0.03 0.24 0.35 0.57 0.54 0.92
+0.55 0.69 0.92 0.67 0.46 0.40 0.01 0.25 0.57 0.42 0.51 0.78
+1.24 1.22 1.32 0.71 0.74 0.79 0.62 0.22 0.54 0.82 1.01 0.96
+1.27 0.90 0.43 0.61 0.78 0.35 0.52 0.44 0.08 0.26 0.18 0.30
+0.38 0.33 0.25 0.14 0.31 -0.23 0.24 0.19 0.16 0.42 0.28 0.44
+0.29 0.32 0.09 0.22 0.40 1.26 0.33 -0.09 0.48 0.45 -0.21 0.15
+0.32 0.43 0.75 0.57 0.13 0.01 0.19 0.11 -0.04 0.10 0.51 1.15
+0.21 0.25 0.07 -0.31 -0.38 0.26 0.36 0.24 0.64 0.86 0.89 1.35
+0.25 0.86 0.93 0.31 0.83 0.53 0.96 0.87 1.16 1.25 0.95 0.73
+0.54 1.01 1.62 1.06 0.47 0.67 -0.68 -0.36 -0.29 0.59 0.41 0.62
+0.53 0.84 0.71 0.61 0.23 -0.08 0.12 0.23 0.26 0.24 0.28 0.56
+0.42 0.83 0.16 0.38 0.46 0.21 0.38 -0.02 0.44 0.56 0.39 0.52
+0.16 1.31 0.56 0.43 0.26 0.24 0.26 -0.11 0.48 0.09 0.18 0.33
+0.33 0.70 0.88 0.67 0.58 0.16 0.07 -0.32 0.82 0.14 0.36`;
+const parse=s=>s.trim().split(/\s+/).map(Number).map(v=>v/100);
+const CDI=parse(CDI_S),IPCA=parse(IPCA_S);
+const N=Math.min(CDI.length,IPCA.length);
+const Y0=2000,YLAST=Y0+Math.floor((N-1)/12);
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const ml=i=>MON[i%12]+' '+(Y0+Math.floor(i/12));
+const sl=i=>MON[i%12]+' \u2019'+String(Y0+Math.floor(i/12)).slice(2);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct=(x,d=1)=>x==null||!isFinite(x)?'–':(x*100).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})+'%';
+const brl=x=>'R$ '+Math.round(x).toLocaleString('pt-BR');
+const IP=[1];for(let m=0;m<N;m++)IP.push(IP[m]*(1+IPCA[m]));
+const CP=[1];for(let m=0;m<N;m++)CP.push(CP[m]*(1+CDI[m]));
+const TYPES={cdi:{lab:'% of CDI',def:100},cdiplus:{lab:'Spread % a.a.',def:2},pre:{lab:'Rate % a.a.',def:12},ipca:{lab:'X % a.a.',def:6}};
+const autoName=t=>t.type==='cdi'?`${fmtN(t.v)}% CDI`:t.type==='cdiplus'?`CDI + ${fmtN(t.v)}%`:t.type==='pre'?`Prefixado ${fmtN(t.v)}%`:`IPCA + ${fmtN(t.v)}%`;
+function fmtN(v){return Number(v).toLocaleString('pt-BR',{maximumFractionDigits:2})}
+const PRESETS=[{type:'cdi',v:100,name:'CDB 100% CDI'},{type:'cdi',v:110,name:'CDB 110% CDI'},{type:'cdi',v:90,ex:true,name:'LCI 90% CDI'},{type:'cdiplus',v:1.5,name:'CDB CDI + 1,5%'},{type:'pre',v:12,name:'Prefixado 12%'},{type:'ipca',v:6,name:'IPCA + 6%'},{type:'ipca',v:5,ex:true,name:'Debênture IPCA + 5%'},{type:'cdi',v:100,name:'Tesouro Selic'},{type:'pre',v:12,name:'Tesouro Prefixado 12%'},{type:'ipca',v:6,name:'Tesouro IPCA+ 6%'}];
+
+let st={amt:10000,mon:0,y0:2010,y1:YLAST,win:3,real:false,net:true,src:'fixed',sel:null,next:5,insts:[
+ {id:0,slot:0,type:'cdi',v:100,ex:false,name:'CDB 100% CDI'},
+ {id:1,slot:1,type:'cdi',v:110,ex:false,name:'CDB 110% CDI'},
+ {id:2,slot:2,type:'cdi',v:90,ex:true,name:'LCI 90% CDI'},
+ {id:3,slot:3,type:'pre',v:11,ex:false,name:'Prefixado 11%'},
+ {id:4,slot:4,type:'ipca',v:5.5,ex:false,name:'IPCA + 5,5%'}]};
+let TD=null; // {p:{idx:[[T,r]]}, i:{...}, from, to}
+try{const s=localStorage.getItem('rfbt-state');if(s)st=Object.assign(st,JSON.parse(s))}catch(e){}
+try{const s=localStorage.getItem('rfbt-td');if(s)TD=JSON.parse(s)}catch(e){}
+const clean=()=>JSON.parse(JSON.stringify(st,(k,v)=>k==='_P'?undefined:v));
+const save=()=>{try{localStorage.setItem('rfbt-state',JSON.stringify(clean()))}catch(e){}};
+const col=i=>`var(--s${(i.slot%8)+1})`,dash=i=>i.slot>=8?'6 4':'';
+
+/* ---------- engine ---------- */
+function prefix(inst){const P=new Float64Array(N+1);P[0]=1;const p=inst.v/100;
+ for(let m=0;m<N;m++){const b=inst.type==='cdi'?1+CDI[m]*p:inst.type==='cdiplus'?1+CDI[m]:inst.type==='ipca'?1+IPCA[m]:1;P[m+1]=P[m]*b}return P}
+function histRate(kind,m,T){if(!TD)return null;const a=TD[kind][m];if(!a||!a.length)return null;
+ if(T<=a[0][0])return a[0][1];if(T>=a[a.length-1][0])return a[a.length-1][1];
+ for(let k=1;k<a.length;k++)if(a[k][0]>=T){const[t0,r0]=a[k-1],[t1,r1]=a[k];return r0+(r1-r0)*(T-t0)/(t1-t0)}return null}
+const taxRate=n=>n<=6?.225:n<=12?.2:n<=24?.175:.15;
+function irr(a,V){const L=a.length;const f=r=>{let acc=0;const g=1+r;for(let j=0;j<L;j++)acc=(acc+a[j])*g;return acc-V};
+ let lo=-0.3,hi=0.3;if(f(lo)>0||f(hi)<0)return NaN;for(let k=0;k<60;k++){const mid=(lo+hi)/2;f(mid)>0?hi=mid:lo=mid}return Math.pow(1+(lo+hi)/2,12)-1}
+const aBuf=new Float64Array(400),rBuf=new Float64Array(400);
+function win(inst,P,s,L,path){ // returns metrics; optional per-month path
+ const fixedPart=inst.type==='cdiplus'||inst.type==='pre'||inst.type==='ipca';
+ let fb=0;const g=new Float64Array(L);
+ for(let j=0;j<L;j++){let r=inst.v/100;
+  if(st.src==='hist'&&(inst.type==='pre'||inst.type==='ipca')){const h=histRate(inst.type==='pre'?'p':'i',s+j,(L-j)/12);if(h==null)fb++;else r=h}
+  g[j]=fixedPart?Math.pow(1+r,1/12):1}
+ let V=0,A=0,tax=0,gross=0;
+ for(let j=0;j<L;j++){const a=j?st.mon:st.amt;aBuf[j]=a;if(!a)continue;A+=a;
+  const v=a*P[s+L]/P[s+j]*Math.pow(g[j],L-j);gross+=v;const t=(!st.net||inst.ex)?0:Math.max(0,v-a)*taxRate(L-j);tax+=t;V+=v-t}
+ let rn,rr;const D=IP[s+L]/IP[s];
+ if(A<=0){rn=rr=NaN}else if(!st.mon){rn=Math.pow(V/st.amt,12/L)-1;rr=Math.pow(V/D/st.amt,12/L)-1}
+ else{rn=irr(aBuf.subarray(0,L),V);for(let j=0;j<L;j++)rBuf[j]=aBuf[j]/(IP[s+j]/IP[s]);rr=irr(rBuf.subarray(0,L),V/D)}
+ const out={V,A,tax,gross,rn,rr,fb,D};
+ if(path){out.path=[];out.inv=[];for(let k=-1;k<L;k++){let v=0,inv=0;
+   for(let j=0;j<=k;j++){const a=aBuf[j];if(!a)continue;const n=k-j+1;const x=a*P[s+k+1]/P[s+j]*Math.pow(g[j],n);v+=x-((!st.net||inst.ex)?0:Math.max(0,x-a)*taxRate(n));inv+=st.real?a/(IP[s+j]/IP[s]):a}
+   if(k<0){v=st.amt;inv=st.amt}
+   const d=st.real?IP[s+k+1]/IP[s]:1;out.path.push(k<0?v:v/d);out.inv.push(inv)}}
+ return out}
+function inflAnn(s,L){return Math.pow(IP[s+L]/IP[s],12/L)-1}
+
+/* ---------- derived state ---------- */
+let R={};
+function compute(){
+ const L=Math.round(st.win*12),f=(st.y0-Y0)*12,end=Math.min((st.y1-Y0)*12+11,N-1),last=end-L+1;
+ R={L,f,end,last,ok:L>=1&&last>=f,by:{}};if(!R.ok)return;
+ if(st.sel==null||st.sel<f||st.sel>last)st.sel=Math.max(f,Math.min(last,st.sel??last));
+ const n=last-f+1;R.n=n;R.infl=new Float64Array(n);for(let k=0;k<n;k++)R.infl[k]=inflAnn(f+k,L);
+ R.cdi=new Float64Array(n);for(let k=0;k<n;k++){const s=f+k;let g=CP[s+L]/CP[s];if(st.real)g/=IP[s+L]/IP[s];R.cdi[k]=Math.pow(g,12/L)-1}
+ for(const i of st.insts){const P=prefix(i);i._P=P;const rn=new Float64Array(n),rr=new Float64Array(n);let fb=0;
+  for(let k=0;k<n;k++){const o=win(i,P,f+k,L);rn[k]=o.rn;rr[k]=o.rr;if(o.fb)fb++}R.by[i.id]={rn,rr,fb}}
+}
+const metric=i=>st.real?R.by[i.id].rr:R.by[i.id].rn;
+
+/* ---------- svg helpers ---------- */
+const NS='http://www.w3.org/2000/svg';
+function nice(lo,hi,n=5){const span=hi-lo||1,step0=span/n,mag=Math.pow(10,Math.floor(Math.log10(step0))),e=step0/mag,step=(e<1.5?1:e<3?2:e<7?5:10)*mag;const t=[];for(let v=Math.ceil(lo/step)*step;v<=hi+1e-12;v+=step)t.push(+v.toFixed(10));return t}
+function yearTicks(f,last,w){const yrs=[];const span=(last-f)/12;const every=span>18?(w<500?5:2):span>8?(w<500?2:1):1;for(let m=Math.ceil(f/12)*12;m<=last;m+=12){const y=Y0+m/12;if(y%every===0)yrs.push(m)}return yrs}
+
+/* ---------- rolling chart ---------- */
+let rollHover=null;
+function drawRoll(){const svg=$('rollSvg'),W=svg.clientWidth||600,H=320,m={l:46,r:12,t:10,b:28};
+ if(!R.ok){svg.innerHTML='';return}
+ const{f,last,n}=R;const xs=k=>m.l+(n<2?0:(W-m.l-m.r)*k/(n-1));
+ let lo=Infinity,hi=-Infinity;for(const i of st.insts)for(const v of metric(i))if(isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ const ref=st.real?null:R.infl;if(ref)for(const v of ref){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ lo=Math.min(lo,0);if(!isFinite(hi)){lo=0;hi=.1}const pad=(hi-lo)*.06;lo-=pad;hi+=pad;
+ const ys=v=>m.t+(H-m.t-m.b)*(1-(v-lo)/(hi-lo));
+ let h='';for(const t of nice(lo,hi))h+=`<line class="gr" x1="${m.l}" x2="${W-m.r}" y1="${ys(t)}" y2="${ys(t)}" ${t===0?'stroke-width="1.5" style="stroke:var(--ref)"':''}/><text class="ax" x="${m.l-6}" y="${ys(t)+4}" text-anchor="end">${pct(t,0)}</text>`;
+ for(const y of yearTicks(f,last,W)){const x=xs(y-f);h+=`<text class="ax" x="${x}" y="${H-8}" text-anchor="middle">${Y0+y/12}</text><line class="gr" x1="${x}" x2="${x}" y1="${H-m.b}" y2="${H-m.b+4}"/>`}
+ const line=(arr,c,extra='')=>{let d='',pen=false;for(let k=0;k<n;k++){const v=arr[k];if(!isFinite(v)){pen=false;continue}d+=(pen?'L':'M')+xs(k).toFixed(1)+','+ys(v).toFixed(1);pen=true}return`<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" ${extra}/>`};
+ if(ref)h+=line(ref,'var(--ref)','stroke-dasharray="5 4"');
+ for(const i of st.insts)h+=line(metric(i),col(i),dash(i)?`stroke-dasharray="${dash(i)}"`:'');
+ const sx=xs(st.sel-f);h+=`<line id="rollSel" x1="${sx}" x2="${sx}" y1="${m.t}" y2="${H-m.b}" stroke="var(--acc)" stroke-width="2"/>`;R.rollX=xs;
+ h+=`<line id="rollX" x1="0" x2="0" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" stroke-width="1" visibility="hidden"/><rect x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" id="rollHit" style="cursor:crosshair"/>`;
+ svg.innerHTML=h;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const hit=$('rollHit'),tip=tipEl('roll');
+ const kAt=e=>{const r=svg.getBoundingClientRect();return Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-m.l)/((W-m.l-m.r)||1)*(n-1))))};
+ hit.onpointermove=e=>{const k=kAt(e),x=xs(k);const xl=$('rollX');xl.setAttribute('x1',x);xl.setAttribute('x2',x);xl.setAttribute('visibility','visible');
+  const rows=st.insts.map(i=>({i,v:metric(i)[k]})).sort((a,b)=>b.v-a.v);
+  tip.innerHTML=`<b>${ml(f+k)} – ${ml(f+k+R.L-1)}</b>`+rows.map(o=>`<div><span><i style="background:${col(o.i)}"></i>${esc(o.i.name)}</span><b>${pct(o.v)}</b></div>`).join('')+(ref?`<div><span><i style="background:var(--ref)"></i>IPCA</span><b>${pct(ref[k])}</b></div>`:'')+`<div style="color:var(--mute)">Click to inspect</div>`;
+  placeTip(tip,svg,x,e)};
+ hit.onpointerleave=()=>{tip.hidden=true;$('rollX').setAttribute('visibility','hidden')};
+ hit.onclick=e=>{st.sel=f+kAt(e);onSel()};
+}
+function tipEl(id){let t=$(id).querySelector('.tip');if(!t){t=document.createElement('div');t.className='tip';t.hidden=true;$(id).appendChild(t)}return t}
+function placeTip(t,svg,x,e){const W=svg.clientWidth,r=svg.getBoundingClientRect();t.hidden=false;const tw=t.offsetWidth;let left=x+14;if(left+tw>W)left=x-14-tw;t.style.left=Math.max(0,left)+'px';t.style.top=Math.max(0,Math.min(e.clientY-r.top-20,svg.clientHeight-t.offsetHeight))+'px'}
+
+/* ---------- brush ---------- */
+function trailing(arr,k){if(k<11)return null;let p=1;for(let j=k-11;j<=k;j++)p*=1+arr[j];return p-1}
+function drawBrush(){const svg=$('brushSvg'),W=svg.clientWidth||600,H=120,m={l:46,r:12,t:8,b:24};
+ if(!R.ok){svg.innerHTML='';return}
+ const{f,end,L}=R,span=end-f+1;const xs=i=>m.l+(W-m.l-m.r)*(i-f)/span;
+ const c=[],p=[];for(let i=f;i<=end;i++){c.push(trailing(CDI,i));p.push(trailing(IPCA,i))}
+ const vals=[...c,...p].filter(v=>v!=null);const lo=Math.min(0,...vals),hi=Math.max(...vals)*1.08;const ys=v=>m.t+(H-m.t-m.b)*(1-(v-lo)/(hi-lo));
+ let h='';for(const t of nice(lo,hi,3))h+=`<line class="gr" x1="${m.l}" x2="${W-m.r}" y1="${ys(t)}" y2="${ys(t)}"/><text class="ax" x="${m.l-6}" y="${ys(t)+4}" text-anchor="end">${pct(t,0)}</text>`;
+ for(const y of yearTicks(f,end,W))h+=`<text class="ax" x="${xs(y)}" y="${H-6}" text-anchor="middle">${Y0+y/12}</text>`;
+ const path=(a,st2)=>{let d='',pen=false;a.forEach((v,k)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+(xs(f+k)+.5*(W-m.l-m.r)/span).toFixed(1)+','+ys(v).toFixed(1);pen=true});return`<path d="${d}" fill="none" ${st2}/>`};
+ h+=path(c,'stroke="var(--s1)" stroke-width="2" opacity=".5"')+path(p,'stroke="var(--ref)" stroke-width="2"');
+ const bx=xs(st.sel),bw=xs(st.sel+L)-bx;
+ h+=`<rect id="band" x="${bx}" y="${m.t}" width="${Math.max(bw,3)}" height="${H-m.t-m.b}" fill="var(--acc)" fill-opacity=".16" stroke="var(--acc)" stroke-width="2" rx="4" style="cursor:grab"/>`;
+ h+=`<line id="bX" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" visibility="hidden"/>`;
+ h+=`<rect id="bHit" x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" style="cursor:grab"/>`;
+ svg.innerHTML=h;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('aria-valuetext',`${ml(st.sel)} to ${ml(st.sel+L-1)}`);
+ const hit=$('bHit');let drag=null;
+ const idxAt=e=>{const r=svg.getBoundingClientRect();return f+(e.clientX-r.left-m.l)/(W-m.l-m.r)*span};
+ hit.onpointerdown=e=>{const i=idxAt(e);drag=(i>=st.sel&&i<=st.sel+L)?i-st.sel:L/2;hit.setPointerCapture(e.pointerId);move(e)};
+ R.bandX=i=>xs(i);
+ const move=e=>{if(drag==null)return;const s=Math.max(R.f,Math.min(R.last,Math.round(idxAt(e)-drag)));if(s!==st.sel){st.sel=s;onSel(true)}};
+ const btip=tipEl('brush');btip.hidden=true;
+ hit.onpointermove=e=>{move(e);const i=Math.max(f,Math.min(end,Math.floor(idxAt(e)))),x=xs(i)+.5*(W-m.l-m.r)/span,bx=$('bX');bx.setAttribute('x1',x);bx.setAttribute('x2',x);bx.setAttribute('visibility','visible');
+  btip.innerHTML=`<b>${ml(i)}</b><div><span><i style="background:var(--s1);opacity:.5"></i>CDI, 12 months</span><b>${pct(c[i-f],2)}</b></div><div><span><i style="background:var(--ref)"></i>IPCA, 12 months</span><b>${pct(p[i-f],2)}</b></div><div style="color:var(--mute)">Window: ${ml(st.sel)} – ${ml(st.sel+L-1)}</div>`;placeTip(btip,svg,x,e)};
+ hit.onpointerleave=()=>{btip.hidden=true;$('bX').setAttribute('visibility','hidden')};
+ hit.onpointerup=hit.onpointercancel=()=>{drag=null};
+}
+$('brushSvg').addEventListener('keydown',e=>{const d={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1}[e.key];if(!d)return;e.preventDefault();shift(d*(e.shiftKey?12:1))});
+function shift(d){if(!R.ok)return;st.sel=Math.max(R.f,Math.min(R.last,st.sel+d));onSel()}
+$('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);$('prevY').onclick=()=>shift(-12);$('nextY').onclick=()=>shift(12);
+
+/* ---------- window detail ---------- */
+function drawDetail(){
+ if(!R.ok){$('wLab').textContent='';$('growSvg').innerHTML='';$('wTable').innerHTML='';$('wNote').textContent='';return}
+ const s=st.sel,L=R.L;$('wLab').textContent=`${ml(s)} – ${ml(s+L-1)}`;
+ const res=st.insts.map(i=>({i,o:win(i,i._P,s,L,true)}));
+ // growth chart
+ const svg=$('growSvg'),W=svg.clientWidth||500,H=300,m={l:64,r:12,t:10,b:28};
+ const xs=k=>m.l+(W-m.l-m.r)*k/L;let lo=Infinity,hi=-Infinity;
+ for(const r of res)for(const v of r.o.path){lo=Math.min(lo,v);hi=Math.max(hi,v)}const inv=res[0]?.o.inv||[];for(const v of inv){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+ if(!isFinite(lo)){lo=0;hi=1}const pad=(hi-lo)*.06||1;lo-=pad;hi+=pad;const ys=v=>m.t+(H-m.t-m.b)*(1-(v-lo)/(hi-lo));
+ let h='';for(const t of nice(lo,hi,4))h+=`<line class="gr" x1="${m.l}" x2="${W-m.r}" y1="${ys(t)}" y2="${ys(t)}"/><text class="ax" x="${m.l-6}" y="${ys(t)+4}" text-anchor="end">${t>=1e6?(t/1e6).toLocaleString('pt-BR',{maximumFractionDigits:2})+' mi':t>=1e4?(t/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':Math.round(t).toLocaleString('pt-BR')}</text>`;
+ const maxT=Math.max(2,Math.floor((W-m.l-m.r)/70)),tickEvery=[1,2,3,6,12,24,36,60,120].find(e=>L/e<=maxT)||120;for(let k=0;k<=L;k+=tickEvery)h+=`<text class="ax" x="${xs(k)}" y="${H-8}" text-anchor="middle">${sl(k===0?s:s+k)}</text>`;
+ const pl=(a,c,ex)=>`<path d="${a.map((v,k)=>(k?'L':'M')+xs(k).toFixed(1)+','+ys(v).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2" ${ex}/>`;
+ if(inv.length)h+=pl(inv,'var(--ref)','stroke-dasharray="3 3"');
+ for(const r of res)h+=pl(r.o.path,col(r.i),dash(r.i)?`stroke-dasharray="${dash(r.i)}"`:'');
+ h+=`<line id="gX" y1="${m.t}" y2="${H-m.b}" stroke="var(--mute)" visibility="hidden"/><rect id="gHit" x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent"/>`;
+ svg.innerHTML=h;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const hit=$('gHit'),tip=tipEl('grow');tip.hidden=true;
+ hit.onpointermove=e=>{const r=svg.getBoundingClientRect();const k=Math.max(0,Math.min(L,Math.round((e.clientX-r.left-m.l)/(W-m.l-m.r)*L)));const x=xs(k);const gx=$('gX');gx.setAttribute('x1',x);gx.setAttribute('x2',x);gx.setAttribute('visibility','visible');
+  const rows=res.map(o=>({i:o.i,v:o.o.path[k]})).sort((a,b)=>b.v-a.v);
+  tip.innerHTML=`<b>${k===0?'Start, '+ml(s):'End of '+ml(s+k-1)}</b>`+rows.map(o=>`<div><span><i style="background:${col(o.i)}"></i>${esc(o.i.name)}</span><b>${brl(o.v)}</b></div>`).join('')+`<div><span><i style="background:var(--ref)"></i>Invested</span><b>${brl(inv[k])}</b></div>`;placeTip(tip,svg,x,e)};
+ hit.onpointerleave=()=>{tip.hidden=true;$('gX').setAttribute('visibility','hidden')};
+ $('legend2').innerHTML=legendHTML()+`<span><i style="background:var(--ref)"></i>Invested${st.real?' (in start reais)':''}</span>`;
+ // table
+ const key=st.real?'rr':'rn';const best=Math.max(...res.map(r=>r.o[key]));
+ const fin=r=>st.real?r.o.V/r.o.D:r.o.V,invT=r=>st.real?r.o.path.length&&r.o.inv[r.o.inv.length-1]:r.o.A;
+ $('wTable').innerHTML=`<thead><tr><th>Investment</th><th>Final value${st.real?' (start R$)':''}</th><th>${st.net?'Net gain':'Gain'}</th><th>IR paid</th><th>Ann. nominal</th><th>Ann. real</th></tr></thead><tbody>`+
+  res.sort((a,b)=>b.o[key]-a.o[key]).map(r=>`<tr><td><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:${col(r.i)}"></span>${esc(r.i.name)}</td><td>${brl(fin(r))}</td><td>${brl(fin(r)-invT(r))}</td><td>${r.i.ex||!st.net?'–':brl(st.real?r.o.tax/r.o.D:r.o.tax)}</td><td class="${!st.real&&r.o.rn===best?'best':''}">${pct(r.o.rn,2)}</td><td class="${st.real&&r.o.rr===best?'best':''}">${pct(r.o.rr,2)}</td></tr>`).join('')+
+  `<tr><td style="color:var(--mute)">IPCA in this window</td><td></td><td></td><td></td><td>${pct(inflAnn(s,L),2)}</td><td>0,00%</td></tr></tbody>`;
+ const fbs=res.filter(r=>r.o.fb).map(r=>r.i.name);
+ $('wNote').textContent=`Invested ${brl(st.amt+st.mon*(L-1))} over ${L} months.`+(fbs.length?` No Tesouro data for some months here, so ${fbs.join(', ')} used the fixed rate for those purchases.`:'');
+}
+function legendHTML(){return st.insts.map(i=>`<span><i style="background:${col(i)}${dash(i)?';background:repeating-linear-gradient(90deg,'+col(i)+' 0 5px,transparent 5px 8px)':''}"></i>${esc(i.name)}</span>`).join('')}
+
+/* ---------- distribution ---------- */
+function q(sorted,p){if(!sorted.length)return NaN;const i=(sorted.length-1)*p,a=Math.floor(i),b=Math.ceil(i);return sorted[a]+(sorted[b]-sorted[a])*(i-a)}
+function drawDist(){
+ if(!R.ok||!st.insts.length){$('dist').innerHTML='';$('dax').innerHTML='';$('sTable').innerHTML='';return}
+ const n=R.n;const bestCount={};st.insts.forEach(i=>bestCount[i.id]=0);
+ for(let k=0;k<n;k++){let b=null,bv=-Infinity;for(const i of st.insts){const v=metric(i)[k];if(v>bv){bv=v;b=i}}if(b)bestCount[b.id]++}
+ const S=st.insts.map(i=>{const a=metric(i),s=[...a].filter(isFinite).sort((x,y)=>x-y);let wi=0,bi=0;for(let k=0;k<n;k++){if(a[k]<a[wi])wi=k;if(a[k]>a[bi])bi=k}
+  const rr=R.by[i.id].rr;let beat=0;for(let k=0;k<n;k++)if(rr[k]>0)beat++;
+  return{i,min:s[0],p25:q(s,.25),med:q(s,.5),p75:q(s,.75),max:s[s.length-1],wi,bi,beat:beat/n,best:bestCount[i.id]/n,fb:R.by[i.id].fb}});
+ let lo=Math.min(0,...S.map(o=>o.min)),hi=Math.max(...S.map(o=>o.max));const pad=(hi-lo)*.04;lo-=pad;hi+=pad;const X=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%';
+ S.sort((a,b)=>b.med-a.med);
+ $('dist').innerHTML=S.map(o=>`<div class="drow"><span>${esc(o.i.name)}</span><div class="track" title="min ${pct(o.min)} · median ${pct(o.med)} · max ${pct(o.max)}"><span class="z" style="left:${X(0)}"></span><span class="mm" style="left:${X(o.min)};width:calc(${X(o.max)} - ${X(o.min)});background:${col(o.i)}"></span><span class="iq" style="left:${X(o.p25)};width:calc(${X(o.p75)} - ${X(o.p25)});background:${col(o.i)}"></span><span class="md" style="left:calc(${X(o.med)} - 1.5px)"></span></div><b style="text-align:right">${pct(o.med)}</b></div>`).join('');
+ $('dax').innerHTML=nice(lo,hi,5).map(t=>`<span style="left:${X(t)}">${pct(t,0)}</span>`).join('');
+ $('sTable').innerHTML=`<thead><tr><th>Investment</th><th>Median</th><th>Worst window</th><th>Best window</th><th>Beat inflation</th><th>Came out on top</th></tr></thead><tbody>`+
+  S.map(o=>`<tr><td><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:${col(o.i)}"></span>${esc(o.i.name)}</td><td>${pct(o.med)}</td><td>${pct(o.min)} <span style="color:var(--mute)">from ${ml(R.f+o.wi)}</span></td><td>${pct(o.max)} <span style="color:var(--mute)">from ${ml(R.f+o.bi)}</span></td><td>${pct(o.beat,0)} of windows</td><td>${pct(o.best,0)}</td></tr>`).join('')+`</tbody>`;
+ const L=R.L,lenTxt=L%12?`${fmtN(L/12)}-year`:`${L/12}-year`;
+ $('distSub').textContent=`${n} overlapping ${lenTxt} windows, ${st.real?'real':'nominal'} annualized return${st.net?' after IR':' before IR'}. Thin line: worst to best. Thick bar: middle half. Tick: median.`+(st.src==='hist'?(TD?'':' Tesouro history not loaded, so fixed rates are used.'):'');
+ // header
+ const top=S[0],mostBest=[...S].sort((a,b)=>b.best-a.best)[0];
+ $('headline').textContent=`${top.i.name} had the best median ${lenTxt} return${st.real?' above inflation':''}, ${pct(top.med)} a year`;
+ $('lede').textContent=`Every ${lenTxt} window starting between ${ml(R.f)} and ${ml(R.last)}, ${st.amt?brl(st.amt)+' invested up front':''}${st.mon?(st.amt?' plus ':'')+brl(st.mon)+' a month':''}, ${st.net?'net of income tax':'before tax'}. Monthly CDI and IPCA, January 2000 to November 2026.`;
+ const infl=[...R.infl].sort((a,b)=>a-b);
+ $('kpis').innerHTML=[[pct(top.med),`${esc(top.i.name)}, median`],[pct(mostBest.best,0),`of windows won by ${esc(mostBest.i.name)}`],[pct(q(infl,.5)),'median IPCA per year'],[String(n),'windows tested']].map(([a,b])=>`<div class="kpi"><b>${a}</b><span>${b}</span></div>`).join('');
+}
+
+/* ---------- controls ---------- */
+function seg(id,key,conv){const el=$(id);el.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(conv(b.dataset.v)===st[key]));b.onclick=()=>{st[key]=conv(b.dataset.v);syncCtl();renderAll()}})}
+function syncCtl(){$('amt').value=st.amt;$('mon').value=st.mon;$('y0').value=st.y0;$('y1').value=st.y1;$('win').value=st.win;
+ seg('realSeg','real',v=>v==='1');seg('netSeg','net',v=>v==='1');seg('srcSeg','src',v=>v);$('tdBox').hidden=st.src!=='hist';tdStatus()}
+for(const id of['y0','y1']){$(id).innerHTML=Array.from({length:YLAST-Y0+1},(_,k)=>`<option>${Y0+k}</option>`).join('')}
+const num=(v,d)=>{const x=parseFloat(v);return isFinite(x)?x:d};
+$('amt').oninput=e=>{st.amt=Math.max(0,num(e.target.value,0));renderAll()};
+$('mon').oninput=e=>{st.mon=Math.max(0,num(e.target.value,0));renderAll()};
+$('y0').onchange=e=>{st.y0=+e.target.value;if(st.y1<st.y0){st.y1=st.y0;$('y1').value=st.y1}renderAll()};
+$('y1').onchange=e=>{st.y1=+e.target.value;if(st.y1<st.y0){st.y0=st.y1;$('y0').value=st.y0}renderAll()};
+$('win').oninput=e=>{const v=num(e.target.value,null);if(v&&v>=1/12&&v<=25){st.win=v;renderAll()}};
+
+function drawInsts(){
+ $('insts').innerHTML=st.insts.map(i=>`<div class="inst" data-id="${i.id}"><span class="sw" style="background:${col(i)}"></span>
+  <input class="nm" type="text" id="n${i.id}" value="${esc(i.name)}" aria-label="Name">
+  <label class="pfx">${TYPES[i.type].lab}<input type="number" id="v${i.id}" step="0.1" value="${i.v}" style="max-width:100px"></label>
+  <label class="chk"><input type="checkbox" id="e${i.id}" ${i.ex?'checked':''}> IR-exempt</label>
+  <button class="rm" id="r${i.id}" aria-label="Remove ${esc(i.name)}">×</button></div>`).join('')||'<p class="sub">No investments yet. Add one below or pick a preset.</p>';
+ for(const i of st.insts){
+  $('n'+i.id).oninput=e=>{i.name=e.target.value||autoName(i);renderAll()};
+  $('v'+i.id).oninput=e=>{const v=num(e.target.value,null);if(v==null)return;const old=fmtN(i.v);i.v=v;if(i.name.includes(old)){i.name=i.name.replace(old,fmtN(v));$('n'+i.id).value=i.name}renderAll()};
+  $('e'+i.id).onchange=e=>{i.ex=e.target.checked;renderAll(true)};
+  $('r'+i.id).onclick=()=>{st.insts=st.insts.filter(x=>x!==i);drawInsts();renderAll(true)}}
+}
+function freeSlot(){const used=new Set(st.insts.map(i=>i.slot));let s=0;while(used.has(s))s++;return s}
+function addInst(o){const i={id:st.next++,slot:freeSlot(),type:o.type,v:o.v,ex:!!o.ex,name:''};i.name=o.name||autoName(i);st.insts.push(i);drawInsts();renderAll(true)}
+$('aType').onchange=e=>{const t=TYPES[e.target.value];$('aValL').firstChild.textContent=t.lab;$('aVal').value=t.def};
+$('addForm').onsubmit=e=>{e.preventDefault();addInst({type:$('aType').value,v:num($('aVal').value,TYPES[$('aType').value].def),ex:$('aEx').checked,name:$('aName').value.trim()});$('aName').value=''};
+$('presets').innerHTML='<span class="sub" style="margin:0;align-self:center">Quick add:</span>'+PRESETS.map((p,k)=>`<button type="button" data-k="${k}">${esc(p.name)}</button>`).join('');
+$('presets').onclick=e=>{const k=e.target.dataset?.k;if(k!=null)addInst(PRESETS[k])};
+
+/* ---------- Tesouro CSV ---------- */
+function tdStatus(){const el=$('tdStatus');if(!TD){el.innerHTML='<span class="err">No file loaded yet: fixed rates are in use.</span>';return}
+ el.innerHTML=`Loaded: ${ml(TD.from)} to ${ml(TD.to)}. <button type="button" id="tdClear" class="presets" style="border:1px solid var(--line);border-radius:18px;background:transparent;height:36px;padding:0 12px;cursor:pointer">Forget file</button>`;
+ $('tdClear').onclick=()=>{TD=null;try{localStorage.removeItem('rfbt-td')}catch(e){}tdStatus();renderAll()}}
+$('tdFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('tdStatus').textContent='Reading '+(f.size/1e6).toFixed(1)+' MB…';
+ try{const txt=await f.text();const lines=txt.split(/\r?\n/);const hd=lines[0].split(';').map(s=>s.trim().toLowerCase());
+  const ci=k=>hd.findIndex(h=>h.includes(k));const cT=ci('tipo'),cV=ci('vencimento'),cB=ci('data base'),cR=hd.findIndex(h=>h.includes('taxa compra'));
+  if([cT,cV,cB,cR].some(x=>x<0))throw new Error('Columns not recognized. Expected Tipo Titulo; Data Vencimento; Data Base; Taxa Compra Manha.');
+  const pd=s=>{const[d,m,y]=s.split('/').map(Number);return new Date(Date.UTC(y,m-1,d))};
+  const out={p:{},i:{}},day={};let from=1e9,to=-1;
+  for(let k=1;k<lines.length;k++){const c=lines[k].split(';');if(c.length<=cR)continue;const t=c[cT].trim();
+   const kind=/^Tesouro Prefixado/i.test(t)?'p':/^Tesouro IPCA\+/i.test(t)?'i':null;if(!kind)continue;
+   const r=parseFloat(c[cR].replace(',','.'))/100;if(!(r>0))continue;const b=pd(c[cB]),v=pd(c[cV]);if(isNaN(b)||isNaN(v))continue;
+   const mi=(b.getUTCFullYear()-Y0)*12+b.getUTCMonth();if(mi<0)continue;const d=b.getUTCDate();const key=kind+mi;
+   if(day[key]==null||d<day[key]){day[key]=d;out[kind][mi]=[]}if(d!==day[key])continue;
+   out[kind][mi].push([+((v-b)/31557600000).toFixed(3),+r.toFixed(5)]);from=Math.min(from,mi);to=Math.max(to,mi)}
+  for(const kind of['p','i'])for(const m in out[kind])out[kind][m].sort((a,b)=>a[0]-b[0]);
+  if(to<0)throw new Error('No Tesouro Prefixado or IPCA+ rows found.');
+  TD={p:out.p,i:out.i,from,to};try{localStorage.setItem('rfbt-td',JSON.stringify(TD))}catch(e){}
+  tdStatus();renderAll()}catch(err){$('tdStatus').innerHTML=`<span class="err">${esc(err.message)}</span>`}};
+
+/* ---------- data table ---------- */
+{let h='<thead><tr><th>Year</th><th>CDI</th><th>IPCA</th><th>Months</th></tr></thead><tbody>';for(let y=YLAST;y>=Y0;y--){let c=1,p=1,n=0;for(let m=0;m<12;m++){const i=(y-Y0)*12+m;if(i>=N)break;c*=1+CDI[i];p*=1+IPCA[i];n++}h+=`<tr><td>${y}</td><td>${pct(c-1,2)}</td><td>${pct(p-1,2)}</td><td>${n}</td></tr>`}$('dataTable').innerHTML=h+'</tbody>'}
+
+/* ---------- projection from today ---------- */
+const FC0={"sel":13.75,"s":[13,11,10.5],"i":[5.32,4.02,4]};
+const PY0=2027;
+function fc(){if(!st.fc)st.fc=JSON.parse(JSON.stringify(FC0));if(st.cs==null)st.cs=0;if(st.is==null)st.is=0;return st.fc}
+function ppath(cS,iS,L){const F=fc(),c=new Float64Array(L),p=new Float64Array(L),ca=new Float64Array(L),ia=new Float64Array(L);
+ for(let m=0;m<L;m++){const y=Math.floor(m/12),mo=m%12,k=Math.min(y,2),from=y===0?F.sel:F.s[Math.min(y-1,2)],sel=from+(F.s[k]-from)*(mo+1)/12;
+  ca[m]=Math.max(-0.5,(sel-0.1+cS)/100);ia[m]=Math.max(-0.5,(F.i[k]+iS)/100);c[m]=Math.pow(1+ca[m],1/12)-1;p[m]=Math.pow(1+ia[m],1/12)-1}return{c,p,ca,ia}}
+function pwin(inst,c,p,L){const pr=inst.v/100,P=new Float64Array(L+1),I=new Float64Array(L+1);P[0]=I[0]=1;
+ for(let m=0;m<L;m++){const b=inst.type==='cdi'?1+c[m]*pr:inst.type==='cdiplus'?1+c[m]:inst.type==='ipca'?1+p[m]:1;P[m+1]=P[m]*b;I[m+1]=I[m]*(1+p[m])}
+ const g=inst.type==='cdi'?1:Math.pow(1+pr,1/12);const a=new Float64Array(L),ar=new Float64Array(L);let V=0,A=0;
+ for(let j=0;j<L;j++){const x=j?st.mon:st.amt;a[j]=x;ar[j]=x/I[j];if(!x)continue;A+=x;const v=x*P[L]/P[j]*Math.pow(g,L-j);V+=v-((!st.net||inst.ex)?0:Math.max(0,v-x)*taxRate(L-j))}
+ const D=I[L];let rn,rr;if(A<=0)rn=rr=NaN;else if(!st.mon){rn=Math.pow(V/st.amt,12/L)-1;rr=Math.pow(V/D/st.amt,12/L)-1}else{rn=irr(a,V);rr=irr(ar,V/D)}
+ return{V,A,D,rn,rr}}
+const avgA=a=>{let g=1;for(const x of a)g*=1+x;return Math.pow(g,12/a.length)-1};
+let RK=null;
+function drawRisk(L,key){const ins=st.insts;if(ins.length<1){$('spWrap').hidden=true;RK=null;return}$('spWrap').hidden=false;
+ const kf=v=>Math.abs(v)>=1e4?(v/1e3).toLocaleString('pt-BR',{maximumFractionDigits:1})+' mil':Math.round(v).toLocaleString('pt-BR');
+ // 1. fit VAR(1) on monthly CDI and IPCA within the chosen period
+ let f0=R.ok?R.f:0,f1=R.ok?R.end:N-1;if(f1-f0<24){f0=0;f1=N-1}
+ const S3=[[0,0,0],[0,0,0],[0,0,0]],SY=[[0,0],[0,0],[0,0]],XS=[],YS=[];for(let t=f0+1;t<=f1;t++){const x=[1,CDI[t-1],IPCA[t-1]],y=[CDI[t],IPCA[t]];XS.push(x);YS.push(y);for(let i=0;i<3;i++){for(let j=0;j<3;j++)S3[i][j]+=x[i]*x[j];SY[i][0]+=x[i]*y[0];SY[i][1]+=x[i]*y[1]}}
+ const[a,b,c]=S3[0],[d,e,g]=S3[1],[h,i2,k]=S3[2],cA=e*k-g*i2,cB=-(d*k-g*h),cC=d*i2-e*h,det=a*cA+b*cB+c*cC;
+ const IV=[[cA,-(b*k-c*i2),b*g-c*e],[cB,a*k-c*h,-(a*g-c*d)],[cC,-(a*i2-b*h),a*e-b*d]].map(r=>r.map(v=>v/det));
+ const Bt=[0,1].map(j=>[0,1,2].map(r=>IV[r][0]*SY[0][j]+IV[r][1]*SY[1][j]+IV[r][2]*SY[2][j]));
+ const Phi=[[Bt[0][1],Bt[0][2]],[Bt[1][1],Bt[1][2]]],res=XS.map((x,n)=>[0,1].map(j=>YS[n][j]-Bt[j][0]-Bt[j][1]*x[1]-Bt[j][2]*x[2]));
+ // 2. simulate deviations around the forecast path and value every product on every path
+ const M=2000,base=ppath(st.cs,st.is,L);let seed=20261219;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+ const BENCH={type:'cdi',v:100,ex:false},Vb=new Float64Array(M),Vs=ins.map(()=>new Float64Array(M)),cp=new Float64Array(L),pp=new Float64Array(L),avC=new Float64Array(M),avP=new Float64Array(M);
+ for(let m=0;m<M;m++){let dc=0,dp=0;for(let t=0;t<L;t++){const r=res[Math.floor(rnd()*res.length)],nc=Phi[0][0]*dc+Phi[0][1]*dp+r[0],np=Phi[1][0]*dc+Phi[1][1]*dp+r[1];dc=nc;dp=np;cp[t]=Math.max(base.c[t]+dc,0);pp[t]=Math.max(base.p[t]+dp,-0.02)}
+  avC[m]=avgA(cp);avP[m]=avgA(pp);{const o=pwin(BENCH,cp,pp,L);Vb[m]=st.real?o.V/o.D:o.V}ins.forEach((i,n)=>{const o=pwin(i,cp,pp,L);Vs[n][m]=st.real?o.V/o.D:o.V})}
+ // 3. means and covariance of final values
+ const n=ins.length,mu=Vs.map(v=>v.reduce((s,x)=>s+x,0)/M),Sg=mu.map((_,p)=>mu.map((_,q)=>{let s=0;for(let m=0;m<M;m++)s+=(Vs[p][m]-mu[p])*(Vs[q][m]-mu[q]);return s/(M-1)}));
+ // 4. efficient frontier by projected gradient on the simplex, for a range of risk aversions
+ const sc=Math.sqrt(Sg.reduce((s,r,p)=>s+r[p],0)/n)||1,mu1=mu.map(v=>v/sc),S1=Sg.map(r=>r.map(v=>v/sc/sc)),tr=S1.reduce((s,r,p)=>s+r[p],0)||1;
+ const proj=v=>{const u=[...v].sort((x,y)=>y-x);let cs=0,th=0;for(let j=0;j<u.length;j++){cs+=u[j];const t=(cs-1)/(j+1);if(u[j]-t>0)th=t}return v.map(x=>Math.max(x-th,0))};
+ const stat=x=>{const mean=x.reduce((s,w,p)=>s+w*mu[p],0);let v=0;for(let p=0;p<n;p++)for(let q=0;q<n;q++)v+=x[p]*x[q]*Sg[p][q];return{x,mean,sd:Math.sqrt(Math.max(v,0))}};
+ const cand=[];const best=mu.indexOf(Math.max(...mu));cand.push(stat(mu.map((_,p)=>p===best?1:0)));
+ for(let k=0;k<=44;k++){const lam=Math.pow(10,-2+k*0.15);let x=new Array(n).fill(1/n);const eta=1/(lam*tr+1);for(let it=0;it<400;it++){const gr=mu1.map((m0,p)=>m0-lam*S1[p].reduce((s,v,q)=>s+v*x[q],0));x=proj(x.map((w,p)=>w+eta*gr[p]))}cand.push(stat(x))}
+ cand.sort((p,q)=>p.sd-q.sd);const F=[];for(const p of cand)if(!F.length||p.mean>F[F.length-1].mean+1e-6*Math.abs(p.mean)){if(F.length&&p.sd-F[F.length-1].sd<1e-9*sc)F.pop();F.push(p)}
+ // 5. per frontier point: simulated percentiles
+ const mixV=x=>{const v=new Float64Array(M);for(let m=0;m<M;m++){let s=0;for(let p=0;p<n;p++)s+=x[p]*Vs[p][m];v[m]=s}return v};
+ const A0=st.amt+st.mon*(L-1),qs=(v,p)=>v[Math.min(M-1,Math.max(0,Math.round(p*(M-1))))];
+ F.forEach(p=>{const v=mixV(p.x);let bt=0;for(let m=0;m<M;m++)if(v[m]>Vb[m]+1e-9)bt++;p.beat=bt/M;v.sort();p.v=v;p.q=[.05,.25,.5,.75,.95].map(z=>qs(v,z));p.p5=qs(v,.05);p.es=v.slice(0,Math.max(1,Math.round(M*.05))).reduce((s,x)=>s+x,0)/Math.max(1,Math.round(M*.05));p.med=qs(v,.5);p.loss=v.filter(x=>x<A0).length/M});
+ let kDef=0;F.forEach((p,k)=>{if(p.p5>F[kDef].p5)kDef=k});
+ const sl=$('rkS');sl.max=String(F.length-1);if(!st.rkSet||st.rk==null||st.rk>F.length-1)st.rk=kDef;if(document.activeElement!==sl)sl.value=st.rk;
+ // product-level percentiles and how often each ends on top
+ const top=new Array(n).fill(0);for(let m=0;m<M;m++){let bi=0;for(let p=1;p<n;p++)if(Vs[p][m]>Vs[bi][m])bi=p;top[bi]++}
+ const PQ=Vs.map(v=>{const s=Float64Array.from(v).sort();return[.05,.25,.5,.75,.95].map(p=>qs(s,p))});
+ const sd=a=>{const m0=a.reduce((s,x)=>s+x,0)/a.length;return Math.sqrt(a.reduce((s,x)=>s+(x-m0)**2,0)/(a.length-1))};
+ RK={ins,F,PQ,top,M,A0,L,kDef,kf,mu,Sg,Phi,f0,f1,sdC:sd(avC),sdP:sd(avP),cAvg:avgA(base.c),iAvg:avgA(base.p)};
+ {const cor=(u,v)=>{const mu0=u.reduce((s,x)=>s+x,0)/u.length,mv=v.reduce((s,x)=>s+x,0)/v.length;let s=0;for(let j=0;j<u.length;j++)s+=(u[j]-mu0)*(v[j]-mv);return s/(u.length-1)/sd(u)/sd(v)};
+  const ec=res.map(r=>r[0]),ep=res.map(r=>r[1]),r2=j=>{const ys=YS.map(y=>y[j]),my=ys.reduce((s,x)=>s+x,0)/ys.length;return 1-res.reduce((s,r)=>s+r[j]**2,0)/ys.reduce((s,y)=>s+(y-my)**2,0)};
+  const trF=Phi[0][0]+Phi[1][1],dtF=Phi[0][0]*Phi[1][1]-Phi[0][1]*Phi[1][0],dsc=trF*trF/4-dtF,eig=dsc>=0?[trF/2+Math.sqrt(dsc),trF/2-Math.sqrt(dsc)].map(Math.abs):[Math.sqrt(dtF),Math.sqrt(dtF)];
+  const dC=Array.from(avC,v=>v-RK.cAvg).sort((u,v)=>u-v),dP=Array.from(avP,v=>v-RK.iAvg).sort((u,v)=>u-v),qq=(a,z)=>a[Math.round(z*(a.length-1))];
+  const used=ins.filter((_,q)=>F.some(p=>p.x[q]>.01)).map(i=>i.name);
+  RK.meth={nObs:XS.length,a:[Bt[0][0],Bt[1][0]],sdc:sd(ec),sdp:sd(ep),rho:cor(ec,ep),r2:[r2(0),r2(1)],eig,hl:Phi[0][0]>0&&Phi[0][0]<1?Math.log(.5)/Math.log(Phi[0][0]):NaN,simRho:cor(Array.from(avC),Array.from(avP)),dC:[qq(dC,.05),qq(dC,.95)],dP:[qq(dP,.05),qq(dP,.95)],used,K:F.length}}
+ renderMeth();
+ $('mcSub').textContent=`${M.toLocaleString('pt-BR')} simulated ${fmtN(L/12)}-year paths. CDI and IPCA move around the forecast (sliders above) with the month-to-month persistence and shocks estimated from ${ml(f0)} to ${ml(f1)}. Final values ${st.real?'in today\u2019s reais':'in reais'}, ${st.net?'after IR':'before tax'}, for ${brl(st.amt)}${st.mon?' plus '+brl(st.mon)+' a month':''}.`;
+ $('mcNote').textContent=`Model: a VAR(1) on monthly CDI and IPCA, with historical shocks resampled. Over ${fmtN(L/12)} years the simulated average CDI varies by about \u00b1${pct(RK.sdC)} and average IPCA by \u00b1${pct(RK.sdP)} around the forecast (one standard deviation). The frontier itself is built from expected value and standard deviation; the band shows the full simulated range at each point. The default point is the mix whose bad case (5% of paths) is highest. \u201cBeats 100% of CDI\u201d compares, path by path, with a taxed CDB at 100% of CDI.`;
+ drawRiskSel()}
+function renderMeth(){const el=$('methRes');if(!el||!RK||!RK.meth)return;const t=RK.meth,P=RK.Phi,f4=v=>isFinite(v)?v.toLocaleString('pt-BR',{minimumFractionDigits:3,maximumFractionDigits:3}):'\u2013',pp=v=>(v>=0?'+':'')+(v*100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+' pp';
+ const tb=(cap,rows)=>`<p><b>${cap}</b></p><div class="scroll"><table><tbody>${rows.map(r=>`<tr>${r.map((c,j)=>`<td${j?'':' style="color:var(--mute)"'}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ el.innerHTML='<h5>4.1 Model estimates</h5>'+tb(`Table 1. VAR(1) estimates, ${ml(RK.f0)} to ${ml(RK.f1)} (${t.nObs} monthly observations)`,[['','CDI equation','IPCA equation'],['Intercept (monthly)',pp(t.a[0]),pp(t.a[1])],['Coefficient on last month’s CDI',f4(P[0][0]),f4(P[1][0])],['Coefficient on last month’s IPCA',f4(P[0][1]),f4(P[1][1])],['R\u00b2',f4(t.r2[0]),f4(t.r2[1])],['Residual std. dev. (monthly)',pp(t.sdc),pp(t.sdp)]])+
+  `<p>Residual correlation (same month): ${f4(t.rho)}. Moduli of the eigenvalues of \u03a6: ${t.eig.map(f4).join(' and ')} (below 1, so the deviations die out over time). Half-life of a CDI deviation: ${isFinite(t.hl)?fmtN(Math.round(t.hl*10)/10)+' months':'not defined'}.</p>`+'<h5>4.2 Simulated rates</h5>'+
+  tb(`Table 2. Simulated ${fmtN(RK.L/12)}-year averages (${RK.M.toLocaleString('pt-BR')} paths)`,[['','CDI','IPCA'],['Forecast average',pct(RK.cAvg,2),pct(RK.iAvg,2)],['Std. dev. around the forecast','\u00b1'+pct(RK.sdC,2),'\u00b1'+pct(RK.sdP,2)],['5% to 95% of paths (deviation)',`${pp(t.dC[0]/1)} to ${pp(t.dC[1]/1)}`.replace(/ pp/g,' pp'),`${pp(t.dP[0])} to ${pp(t.dP[1])}`]])+
+  `<p>Correlation between simulated average CDI and average IPCA: ${f4(t.simRho)}.</p>`+'<h5>4.3 Efficient frontier</h5>'+
+  tb('Table 3. Efficient frontier',[['Frontier points',String(t.K)],['Products that enter any efficient mix',t.used.map(esc).join(', ')||'\u2013'],['Default (best 5% outcome)',RK.F[RK.kDef].x.map((w,q)=>({w,i:RK.ins[q]})).filter(o=>o.w>.005).sort((a,b)=>b.w-a.w).map(o=>`${esc(o.i.name)} ${pct(o.w,0)}`).join(', ')],['Its expected value / 5% quantile',`${brl(RK.F[RK.kDef].mean)} / ${brl(RK.F[RK.kDef].p5)}`]])}
+function drawRiskSel(){if(!RK)return;const{ins,F,PQ,top,M,A0,kf}=RK,n=ins.length,sel=F[Math.min(st.rk,F.length-1)];
+ // outcome band along the frontier
+ {const svg=$('frS'),W=svg.clientWidth||500,H=340,m={l:58,r:16,t:12,b:66},K=F.length,cw=(W-m.l-m.r)/Math.max(K,1);
+  let y0=Math.min(...F.map(p=>p.q[0])),y1=Math.max(...F.map(p=>p.q[4]));const py=(y1-y0)*.06||100;y0-=py;y1+=py;
+  const xs=k=>m.l+cw*(k+.5),ys=v=>m.t+(H-m.t-m.b)*(1-(v-y0)/(y1-y0)),yb=H-m.b;let h='';
+  for(const t of nice(y0,y1,5))h+=`<line class="gr" x1="${m.l}" x2="${W-m.r}" y1="${ys(t)}" y2="${ys(t)}"/><text class="ax" x="${m.l-6}" y="${ys(t)+4}" text-anchor="end">${kf(t)}</text>`;
+  const band=(a,b,o)=>`<path d="${F.map((p,k)=>(k?'L':'M')+xs(k).toFixed(1)+','+ys(p.q[b]).toFixed(1)).join('')}L${[...F].reverse().map((p,k)=>xs(K-1-k).toFixed(1)+','+ys(p.q[a]).toFixed(1)).join('L')}Z" fill="var(--ink)" opacity="${o}"/>`;
+  if(K>1)h+=band(0,4,.1)+band(1,3,.2)+`<path d="${F.map((p,k)=>(k?'L':'M')+xs(k).toFixed(1)+','+ys(p.q[2]).toFixed(1)).join('')}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  else h+=`<line x1="${xs(0)}" x2="${xs(0)}" y1="${ys(F[0].q[0])}" y2="${ys(F[0].q[4])}" stroke="var(--acc)" stroke-width="8" opacity=".4"/>`;
+  const k0=Math.min(st.rk,K-1);h+=`<line x1="${xs(k0)}" x2="${xs(k0)}" y1="${m.t}" y2="${yb+26}" stroke="var(--acc)" stroke-width="2"/>`;
+  F.forEach((p,k)=>{let y=yb+8;p.x.forEach((w,q)=>{if(w<.002)return;const hh=18*w;h+=`<rect x="${(m.l+cw*k+.5).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(cw-1,1).toFixed(1)}" height="${hh.toFixed(2)}" fill="${col(ins[q])}"/>`;y+=hh})});
+  h+=`<text class="ax" x="${m.l}" y="${H-22}">mix at each point</text><text class="ax" x="${m.l}" y="${H-4}">\u2190 lowest risk</text><text class="ax" x="${W-m.r}" y="${H-4}" text-anchor="end">highest expected \u2192</text>`;
+  h+=`<line id="frX" y1="${m.t}" y2="${yb+26}" stroke="var(--mute)" visibility="hidden"/><rect id="frH" x="${m.l}" y="0" width="${W-m.l-m.r}" height="${H}" fill="transparent" style="cursor:pointer"/>`;svg.innerHTML=h;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  const tip=tipEl('fr'),kAt=e=>{const r=svg.getBoundingClientRect();return Math.max(0,Math.min(K-1,Math.floor((e.clientX-r.left-m.l)/cw)))};
+  const hit=$('frH');hit.onpointermove=e=>{const k=kAt(e),p=F[k],gx=$('frX');gx.setAttribute('x1',xs(k));gx.setAttribute('x2',xs(k));gx.setAttribute('visibility','visible');
+   tip.innerHTML=`<b>Median ${brl(p.q[2])}</b><div><span>5% to 95%</span><b>${kf(p.q[0])} to ${kf(p.q[4])}</b></div><div><span>Beats 100% CDI</span><b>${pct(p.beat,0)}</b></div>`+p.x.map((w,q)=>({w,i:ins[q]})).filter(o=>o.w>.005).sort((a,b)=>b.w-a.w).map(o=>`<div><span><i style="background:${col(o.i)}"></i>${esc(o.i.name)}</span><b>${pct(o.w,0)}</b></div>`).join('')+`<div style="color:var(--mute)">Click to select</div>`;placeTip(tip,svg,xs(k),e)};
+  hit.onpointerleave=()=>{tip.hidden=true;$('frX').setAttribute('visibility','hidden')};hit.onclick=e=>{st.rk=kAt(e);st.rkSet=1;$('rkS').value=st.rk;drawRiskSel();save()}}
+ // weights, tiles
+ const ws=sel.x.map((w,q)=>({w,i:ins[q]})).filter(o=>o.w>.005).sort((a,b)=>b.w-a.w);
+ $('rkW').innerHTML=ws.map(o=>`<span style="flex:${o.w};background:${col(o.i)}" title="${esc(o.i.name)} ${pct(o.w,0)}">${o.w>=.1?pct(o.w,0):''}</span>`).join('');
+ $('rkL').innerHTML=ws.map(o=>`<span><i style="background:${col(o.i)}"></i>${esc(o.i.name)} \u00b7 ${pct(o.w,0)} \u00b7 ${brl(o.w*st.amt)}</span>`).join('');
+ $('rkV').textContent=st.rk===RK.kDef?'best bad case':st.rk===0?'lowest risk':st.rk===F.length-1?'highest expected':'';
+ $('rkT').innerHTML=[[brl(sel.mean),'expected final value'],[brl(sel.p5),'bad case: 5% of paths end below this'],[brl(sel.q[4]),'best case: 5% of paths end above this'],[pct(sel.beat,0),'chance of beating 100% of CDI']].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('');
+ // outcome ranges
+ const rows=[{nm:'Selected mix',q:[.05,.25,.5,.75,.95].map(p=>sel.v[Math.round(p*(M-1))]),c:'var(--acc)',mix:1,t:''},...ins.map((i,p)=>({nm:i.name,q:PQ[p],c:col(i),t:`top in ${pct(top[p]/M,0)}`}))];
+ const lo=Math.min(...rows.map(r=>r.q[0])),hi=Math.max(...rows.map(r=>r.q[4])),pd=(hi-lo)*.04||1,X=v=>((v-lo+pd)/(hi-lo+2*pd)*100).toFixed(2)+'%';
+ $('mcD').innerHTML=rows.map(r=>`<div class="mcr${r.mix?' mix':''}"><span>${esc(r.nm)}</span><div class="track"><span class="mm" style="left:${X(r.q[0])};width:calc(${X(r.q[4])} - ${X(r.q[0])});background:${r.c}"></span><span class="iq" style="left:${X(r.q[1])};width:calc(${X(r.q[3])} - ${X(r.q[1])});background:${r.c}"></span><span class="md" style="left:calc(${X(r.q[2])} - 1.5px)"></span></div><span class="v"><b>${kf(r.q[2])}</b>${r.t?' \u00b7 '+r.t:''}</span></div>`).join('');
+ $('mcX').style.marginLeft='calc(clamp(100px,28%,190px) + 12px)';$('mcX').innerHTML=nice(lo-pd,hi+pd,5).map(t=>`<span style="left:${X(t)}">${kf(t)}</span>`).join('')}
+$('rkS').oninput=e=>{st.rk=+e.target.value;st.rkSet=1;drawRiskSel();save()};
+function histBox(kind,thr,scen,L,aName,bName){const a=kind==='c'?CDI:IPCA,nm=kind==='c'?'CDI':'IPCA',yrs=fmtN(L/12);
+ if(L>N)return`<div class="hb"><p>The data is shorter than ${yrs} years, so there is no history to compare.</p></div>`;
+ const C=[1];for(let m=0;m<N;m++)C.push(C[m]*(1+a[m]));const w=[];for(let i=0;i+L<=N;i++)w.push(Math.pow(C[i+L]/C[i],12/L)-1);
+ const f=Math.max(0,(st.y0-Y0)*12),e=Math.min((st.y1-Y0)*12+11,N-1)-L+1,wp=f<=e?w.slice(f,e+1):[],mine=wp.length>0,base=mine?wp:w;
+ const share=arr=>arr.length?arr.filter(v=>v>thr).length/arr.length:NaN,sp=share(base),sa=share(w);
+ let last=-1;for(let i=(mine?e:w.length-1);i>=(mine?f:0);i--)if(w[i]>thr){last=i;break}
+ const s=[...base].sort((x,y)=>x-y),n=s.length,qq=p=>q(s,p),lo=Math.min(s[0],thr,scen),hi=Math.max(s[n-1],thr,scen),X=v=>((v-lo)/(hi-lo||1)*94+3).toFixed(2)+'%';
+ const per=mine?`${st.y0}–${st.y1}`:`2000–${YLAST}`,sep=Math.max(1,Math.round(((mine?e-f:w.length-1)+L)/L));
+ const verdict=sp>=.5?'Common':sp>=.25?'Happens regularly':sp>0?'Rare':'Not seen';
+ return`<div class="hb"><div class="hbh"><span class="big">${pct(sp,0)}</span><span>of ${yrs}-year windows in ${per} had ${nm} averaging above ${pct(thr,2)}</span><span class="chip">${verdict}</span></div>`+
+ `<div class="hstrip" aria-hidden="true"><span class="rg" style="left:${X(s[0])};width:calc(${X(s[n-1])} - ${X(s[0])})"></span><span class="iq" style="left:${X(qq(.25))};width:calc(${X(qq(.75))} - ${X(qq(.25))})"></span><span class="mk bp" style="left:${X(thr)}"><b>break-even ${pct(thr,1)}</b></span><span class="mk sc" style="left:${X(scen)}"><b style="top:-18px">forecast ${pct(scen,1)}</b></span></div>`+
+ `<dl class="kv"><dt>Your period</dt><dd>${pct(sp,0)} of ${n} windows${mine?'':' (your period is shorter than one window, so all data is used)'}. They overlap: that is about ${sep} separate ${yrs}-year stretches.</dd>`+
+ `<dt>All data since 2000</dt><dd>${pct(sa,0)} of ${w.length} windows</dd>`+
+ `<dt>Range in ${per}</dt><dd>${pct(s[0])} to ${pct(s[n-1])} (grey line), middle half ${pct(qq(.25))} to ${pct(qq(.75))} (grey bar)</dd>`+
+ `<dt>Last time above</dt><dd>${last<0?`Not in ${per}`:`Window starting ${ml(last)}, at ${pct(w[last])}`}</dd>`+
+ `<dt>Most recent ${yrs} years</dt><dd>${pct(w[w.length-1])} (${ml(N-L)} to ${ml(N-1)})</dd></dl>`+
+ `<div class="hbw"><span>${nm} above ${pct(thr,2)}: <b>${esc(aName)}</b> wins</span><span>Below: <b>${esc(bName)}</b> wins</span></div></div>`}
+function solve(f,lo,hi){let flo=f(lo);const fhi=f(hi);if(!(flo*fhi<=0))return null;for(let k=0;k<44;k++){const m=(lo+hi)/2,fm=f(m);if(fm*flo<=0)hi=m;else{lo=m;flo=fm}}return(lo+hi)/2}
+function syncProj(){const F=fc(),set=(id,v)=>{const e=$(id);if(e&&document.activeElement!==e)e.value=v};
+ set('pcs',st.cs);set('pis',st.is);set('fsel',F.sel);F.s.forEach((v,k)=>set('fs'+k,v));F.i.forEach((v,k)=>set('fi'+k,v));
+ const sg=v=>(v>0?'+':v<0?'−':'')+fmtN(Math.abs(v))+' pp';$('pcsV').textContent=st.cs?sg(st.cs):'as forecast';$('pisV').textContent=st.is?sg(st.is):'as forecast'}
+function drawProj(){fc();syncProj();const L=Math.round(st.win*12);
+ if(!st.insts.length||L<1){$('pbars').innerHTML='';$('pbe').innerHTML='';$('projSvg').innerHTML='';return}
+ const P=ppath(st.cs,st.is,L),key=st.real?'rr':'rn';
+ const res=st.insts.map(i=>({i,o:pwin(i,P.c,P.p,L)})).sort((a,b)=>b.o[key]-a.o[key]);
+ const yrs=fmtN(L/12),cAvg=avgA(P.c),iAvg=avgA(P.p);
+ $('projTitle').textContent=`From today: ${res[0].i.name} leads over the next ${yrs} years`;
+ $('projSub').textContent=`Starts January ${PY0} and runs ${yrs} years (your window length), ${st.amt?brl(st.amt)+' up front':''}${st.mon?(st.amt?' plus ':'')+brl(st.mon)+' a month':''}, ${st.net?'net of IR':'before tax'}. Prefixado and IPCA+ use the rates you set, so type in today’s offers.`+(st.src==='hist'?' Tesouro history only applies to past windows.':'');
+ // bars
+ const vals=res.map(r=>r.o[key]).filter(isFinite);const lo=Math.min(0,...vals),hi=Math.max(...vals,0.01);const X=v=>(v-lo)/(hi-lo)*100;
+ $('pbars').innerHTML=res.map(r=>{const v=r.o[key],a=X(Math.min(0,v)),b=X(Math.max(0,v));return`<div class="pbar"><span>${esc(r.i.name)}</span><div class="tr"><i style="left:${X(0)}%"></i><span style="left:${a}%;width:${Math.max(b-a,.5)}%;background:${col(r.i)}"></span></div><span class="v"><b>${pct(v)}</b><small>${brl(st.real?r.o.V/r.o.D:r.o.V)}</small></span></div>`}).join('')+`<p class="sub" style="margin-top:6px">${st.real?'Real':'Nominal'} annualized return; final value ${st.real?'in today’s reais':'in reais'} after ${L} months.</p>`;
+ // break-evens
+ const isC=i=>i.type==='cdi'||i.type==='cdiplus',out=[],rowsC=[],rowsI=[];
+ const rnOf=(i,cs,is)=>{const q=ppath(cs,is,L);return pwin(i,q.c,q.p,L).rn};
+ for(const A of st.insts.filter(isC))for(const B of st.insts.filter(i=>!isC(i))){
+  const f=cs=>rnOf(A,cs,st.is)-rnOf(B,cs,st.is);const r=solve(f,-12,15);const ahead=f(st.cs)>0;
+  if(r==null){out.push(`${esc(A.name)} ${f(0)>0?'beats':'trails'} ${esc(B.name)} at any CDI between ${pct(avgA(ppath(-12,st.is,L).c),0)} and ${pct(avgA(ppath(15,st.is,L).c),0)}.`);continue}
+  const lvl=avgA(ppath(r,st.is,L).c);rowsC.push({A,B,a:A.name,b:B.name,thr:lvl,sc:cAvg,ahead,kind:'c'})}
+ for(const A of st.insts.filter(i=>i.type==='ipca'))for(const B of st.insts.filter(i=>i.type==='pre')){
+  const f=is=>rnOf(A,st.cs,is)-rnOf(B,st.cs,is);const r=solve(f,-3,10);const ahead=f(st.is)>0;
+  if(r==null){out.push(`${esc(A.name)} ${f(0)>0?'beats':'trails'} ${esc(B.name)} at any inflation tested.`);continue}
+  const lvl=avgA(ppath(st.cs,r,L).p);rowsI.push({A,B,a:A.name,b:B.name,thr:lvl,sc:iAvg,ahead,kind:'p'})}
+ const wasOpen=[...$('pbe').querySelectorAll('details')].map(d=>d.open);
+ setTimeout(()=>$('pbe').querySelectorAll('details').forEach((d,k)=>{if(wasOpen[k])d.open=true}));
+ let seq=0;rowsC.forEach(r=>r.k=++seq);rowsI.forEach(r=>r.k=++seq);
+ const nline=(rows,label,sc)=>{if(!rows.length)return'';const vals=[...rows.map(r=>r.thr),sc];let lo=Math.min(...vals),hi=Math.max(...vals);const pad=Math.max((hi-lo)*.12,.004);lo-=pad;hi+=pad;const xv=v=>(v-lo)/(hi-lo)*100,X=v=>xv(v).toFixed(2)+'%';
+  const srt=[...rows].sort((a,b)=>a.thr-b.thr),lastX=[];for(const r of srt){let ln=0;while(lastX[ln]!=null&&xv(r.thr)-lastX[ln]<5)ln++;lastX[ln]=xv(r.thr);r.ln=ln}
+  const nl=Math.max(1,...rows.map(r=>r.ln+1)),H=nl*26+8,top=r=>(nl-1-r.ln)*26;
+  return`<div class="nl"><div class="nlh">${label}</div><div class="nlt" style="height:${H+24}px"><span class="ax0" style="top:${H}px"></span><span class="fcl" style="left:${X(sc)};height:${H+6}px"></span><span class="fct" style="left:${X(sc)};top:${H+8}px">forecast ${pct(sc,1)}</span>`+rows.map(r=>`<span class="stem" style="left:${X(r.thr)};top:${top(r)+22}px;height:${H-top(r)-22}px"></span><button type="button" class="nb" data-k="${r.k}" style="left:${X(r.thr)};top:${top(r)}px" title="${esc(r.a)} vs ${esc(r.b)}: tie at ${pct(r.thr,2)}" aria-label="${esc(r.a)} vs ${esc(r.b)}: tie at ${pct(r.thr,2)}">${r.k}</button>`).join('')+`</div><div class="dax3">${(tk=>tk.map(t=>`<span style="left:${X(t)}">${pct(t,tk.length>1&&tk[1]-tk[0]<.0099?1:0)}</span>`).join(''))(nice(lo,hi,4))}</div>`+rows.map(r=>`<details class="ds" id="be${r.k}"><summary><span class="nb s">${r.k}</span><span class="dl">${esc(r.a)} <i>vs</i> ${esc(r.b)}</span><span class="dw">tie at ${pct(r.thr,2)} · ${esc(r.ahead?r.a:r.b)} leads</span></summary>${histBox(r.kind,r.thr,r.sc,L,r.a,r.b)}</details>`).join('')+`</div>`};
+ const strips=(rows,label)=>{if(!rows.length)return'';const vals=rows.flatMap(r=>[r.thr,r.sc]);let lo=Math.min(...vals),hi=Math.max(...vals);const pad=Math.max((hi-lo)*.15,.005);lo-=pad;hi+=pad;const X=v=>((v-lo)/(hi-lo)*100).toFixed(2)+'%';
+  return`<div class="dsg"><div class="dsh">${label}</div>`+rows.map(r=>{const a=Math.min(r.thr,r.sc),b=Math.max(r.thr,r.sc);return`<details class="ds"><summary><span class="dl">${esc(r.a)} <i>vs</i> ${esc(r.b)}<small>tie at ${pct(r.thr,2)} · forecast ${pct(r.sc,2)}</small></span><span class="dt"><span class="seg" style="left:${X(a)};width:calc(${X(b)} - ${X(a)})"></span><span class="be0" style="left:${X(r.thr)}" title="Break-even ${pct(r.thr,2)}"></span><span class="fc" style="left:${X(r.sc)}" title="Forecast ${pct(r.sc,2)}"></span></span><span class="dw">${esc(r.ahead?r.a:r.b)} leads</span></summary>${histBox(r.kind,r.thr,r.sc,L,r.a,r.b)}</details>`}).join('')+`<div class="dax2">${(tk=>tk.map(t=>`<span style="left:${X(t)}">${pct(t,tk.length>1&&tk[1]-tk[0]<.0099?1:0)}</span>`).join(''))(nice(lo,hi,4))}</div></div>`};
+ const perInv=()=>{const all=[...rowsC,...rowsI];all.forEach((r,k)=>r.k=k);PBALL=all;PBL=L;if(!all.length)return'';
+  const rng=rows=>{if(!rows.length)return null;const v=[...rows.map(r=>r.thr),rows[0].sc];let lo=Math.min(...v),hi=Math.max(...v);const p=Math.max((hi-lo)*.12,.004);return[lo-p,hi+p]};
+  const RC=rng(rowsC),RI=rng(rowsI),mk=R=>v=>((v-R[0])/(R[1]-R[0])*100).toFixed(2)+'%',XC=RC&&mk(RC),XI=RI&&mk(RI),cols=(RC?1:0)+(RI?1:0);
+  const ticks=(R,X)=>`<span class="ptk">${(tk=>tk.map(t=>`<span style="left:${X(t)}">${pct(t,tk.length>1&&tk[1]-tk[0]<.0099?1:0)}</span>`).join(''))(nice(R[0],R[1],4))}</span>`;
+  const strip=(inv,rows,X,sc)=>`<span class="pt"><span class="fcm" style="left:${X(sc)}" title="Forecast ${pct(sc,2)}"></span>`+rows.map(r=>{const me=r.A===inv,op=me?r.B:r.A,win=r.ahead===me,t=`vs ${esc(op.name)}: ${win?'ahead':'behind'} at the forecast; ahead if ${r.kind==='c'?'CDI':'IPCA'} averages ${me?'above':'below'} ${pct(r.thr,2)}`;return`<button type="button" class="ring${win?'':' win'}" data-k="${r.k}" data-i="${inv.id}" style="left:${X(r.thr)};color:${col(op)};border-color:currentColor" title="${t}" aria-label="${t}"></button>`}).join('')+`</span>`;
+  let h=`<div class="pir hd" style="--cols:${cols}"><span></span>${RC?'<span>Average CDI a year</span>':''}${RI?'<span>Average IPCA a year</span>':''}</div>`;
+  for(const inv of st.insts){const my=all.filter(r=>r.A===inv||r.B===inv);if(!my.length)continue;const w=my.filter(r=>r.ahead===(r.A===inv)).length;
+   h+=`<div class="pir" style="--cols:${cols}"><span class="pin"><i style="background:${col(inv)}"></i>${esc(inv.name)}<small>ahead in ${w} of ${my.length} at the forecast</small></span>${RC?strip(inv,my.filter(r=>r.kind==='c'),XC,cAvg):''}${RI?strip(inv,my.filter(r=>r.kind==='p'),XI,iAvg):''}</div><div class="pih" id="pih${inv.id}"></div>`}
+  return h+`<div class="pir ft" style="--cols:${cols}"><span></span>${RC?ticks(RC,XC):''}${RI?ticks(RI,XI):''}</div>`};
+ const body=st.insts.length<2?'':`<div class="dsk"><span>Each row is one investment. Rings are its break-evens against the others, in the other investment’s colour; the dark tick is the forecast. Filled ring: that investment beats this row’s at the forecast. Hollow: this row’s is ahead. Click a ring for details.</span></div>`+perInv()+out.map(t=>`<p class="sub" style="margin:8px 0 0">${t}</p>`).join('');
+ const _unused=``+
+  `<div class="bec"><div class="dsh">${st.real?'Real':'Nominal'} return a year vs average CDI (inflation as set above)</div><div class="chart" id="beC"><svg id="beCs" height="260" role="img" aria-label="Return of each investment against average CDI"></svg></div><div id="beCh"></div></div>`+
+  `<div class="bec"><div class="dsh">${st.real?'Real':'Nominal'} return a year vs average IPCA (CDI as set above)</div><div class="chart" id="beI"><svg id="beIs" height="260" role="img" aria-label="Return of each investment against average inflation"></svg></div><div id="beIh"></div></div>`;
+ $('pbe').innerHTML=body?`<li class="bew">${body}</li>`:'<li>Add at least two investments to see break-evens.</li>';
+ drawRisk(L,key);
+
+ // path chart
+ const svg=$('projSvg'),W=svg.clientWidth||500,H=190,m={l:40,r:12,t:10,b:26};const xs=k=>m.l+(W-m.l-m.r)*k/Math.max(1,L-1);
+ const all=[...P.ca,...P.ia];const ylo=Math.min(0,...all),yhi=Math.max(...all)*1.1;const ys=v=>m.t+(H-m.t-m.b)*(1-(v-ylo)/(yhi-ylo));
+ let h='';for(const t of nice(ylo,yhi,4))h+=`<line class="gr" x1="${m.l}" x2="${W-m.r}" y1="${ys(t)}" y2="${ys(t)}"/><text class="ax" x="${m.l-6}" y="${ys(t)+4}" text-anchor="end">${pct(t,0)}</text>`;
+ const ev=L>96?2:1;for(let k=0;k<L;k+=12*ev)h+=`<text class="ax" x="${xs(k)}" y="${H-6}" text-anchor="${k?'middle':'start'}">${PY0+k/12}</text>`;
+ const pl=(a,c)=>`<path d="${Array.from(a,(v,k)=>(k?'L':'M')+xs(k).toFixed(1)+','+ys(v).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2"/>`;
+ h+=pl(P.ca,'var(--s1)')+pl(P.ia,'var(--ref)');svg.innerHTML=h;svg.setAttribute('viewBox',`0 0 ${W} ${H}`)}
+$('pcs').oninput=e=>{st.cs=+e.target.value;drawProj();save()};
+$('pis').oninput=e=>{st.is=+e.target.value;drawProj();save()};
+for(const id of['fsel','fs0','fs1','fs2','fi0','fi1','fi2'])$(id).oninput=e=>{const v=num(e.target.value,null);if(v==null)return;const F=fc();if(id==='fsel')F.sel=v;else F[id[1]][+id[2]]=v;drawProj();save()};
+$('pbe').addEventListener('click',e=>{const b=e.target.closest('button.nb');if(!b)return;const d=$('be'+b.dataset.k);if(d){d.open=true;d.scrollIntoView({block:'nearest'})}});
+let PBALL=[],PBL=12;
+$('pbe').addEventListener('click',e=>{const b=e.target.closest('button.ring');if(!b)return;const r=PBALL[+b.dataset.k],box=$('pih'+b.dataset.i);if(!r||!box)return;const was=b.classList.contains('on');
+ $('pbe').querySelectorAll('.ring.on').forEach(x=>x.classList.remove('on'));$('pbe').querySelectorAll('.pih').forEach(x=>x.innerHTML='');if(was)return;b.classList.add('on');
+ const inv=st.insts.find(i=>String(i.id)===b.dataset.i),me=r.A===inv,op=me?r.B:r.A,nm=r.kind==='c'?'CDI':'IPCA';
+ box.innerHTML=`<p class="sub" style="margin:4px 0 0">${esc(inv.name)} beats ${esc(op.name)} if ${nm} averages ${me?'above':'below'} ${pct(r.thr,2)}. Forecast: ${pct(r.sc,2)}, so ${esc(r.ahead?r.A.name:r.B.name)} is ahead.</p>`+histBox(r.kind,r.thr,r.sc,PBL,r.A.name,r.B.name)});
+$('fcReset').onclick=()=>{st.fc=JSON.parse(JSON.stringify(FC0));st.cs=0;st.is=0;drawProj();save()};
+
+/* ---------- orchestration ---------- */
+function onSel(){const b=$('band'),rs=$('rollSel');
+ if(b&&R.bandX){b.setAttribute('x',R.bandX(st.sel));$('brushSvg').setAttribute('aria-valuetext',`${ml(st.sel)} to ${ml(st.sel+R.L-1)}`)}
+ if(rs&&R.rollX){const x=R.rollX(st.sel-R.f);rs.setAttribute('x1',x);rs.setAttribute('x2',x)}
+ drawDetail();save()}
+function renderAll(){compute();
+ const msg=!R.ok?`The window (${st.win} years) is longer than the period chosen. Widen the years or shorten the window.`:'';
+ $('rollSub').innerHTML=msg?`<span class="err">${msg}</span>`:`Each point is one window of ${fmtN(R.L/12)} years, placed at its start month. ${st.real?'Zero is breaking even with inflation.':'Dashed grey: IPCA over the same window.'} The pink line marks the window inspected below.`;
+ $('legend1').innerHTML=legendHTML()+(st.real?'':`<span><i style="background:var(--ref)"></i>IPCA</span>`);
+ drawRoll();drawBrush();drawDetail();drawDist();drawProj();save()}
+const ro=new ResizeObserver(()=>{if(R.ok){drawRoll();drawBrush();drawDetail()}drawProj()});ro.observe($('roll'));
+const h=self.claude?.hot;
+const start=d=>{if(d&&d.st)st=d.st;st.insts.forEach(i=>{if(i.slot==null)i.slot=freeSlot()});syncCtl();drawInsts();renderAll()};
+h?.snapshot?.(()=>({st:clean()}));
+h?.ready?h.ready(start):start(h?.data??{});
+}
+</script>
+</body>
+</html>
